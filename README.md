@@ -17,3 +17,40 @@ Source excerpts are untrusted evidence. Publication and retrieval timestamps do 
 Providers may declare `capabilities` with supported modes, filters and content views. `SearchRequest.filters` carries domain/date/category constraints. `assertSearchCapabilities` and `withSearchCapabilities` reject unsupported constraints before provider work. Brave advertises web/context excerpts and freshness/country/language; unsupported domain/date/category filters are rejected, never silently ignored. Existing providers without metadata remain compatible with existing request fields, but must declare support before accepting the new filters.
 
 The manifest exports a guarded `search_web` agent tool and a Brave configuration recipe using `BRAVE_SEARCH_API_KEY`. Bind the configured provider and host enforcer through the existing manifest AI/MCP bridges. Search spending and tenant authorization remain host-controlled. For complete research, extraction, monitoring and framework flows, compose with `@absolutejs/rag/research`.
+
+## Reading the web
+
+`@absolutejs/search/web` reads pages safely: every request goes through a
+public-network transport (no private addresses, bounded redirects and sizes),
+and pages that are only a JavaScript shell are re-read in a browser when you
+supply one.
+
+```ts
+import {
+  extractWebpage,
+  mapWebsite,
+  readWebpage,
+  readWebsite,
+} from "@absolutejs/search/web";
+import { createPlaywrightWebRenderer } from "@absolutejs/search/web/playwright";
+import { Type } from "@sinclair/typebox";
+
+const render = createPlaywrightWebRenderer(); // optional; needs playwright-core
+
+const page = await readWebpage({ url: "https://example.com", render });
+const site = await readWebsite({ url: "https://example.com", maxPages: 8 });
+const map = await mapWebsite({ url: "https://example.com" }); // sitemap, else home-page links
+const facts = await extractWebpage({
+  url: "https://example.com/about",
+  schema: Type.Object({ founded: Type.Number(), headquarters: Type.String() }),
+  extract: async ({ text, schema }) => askYourModel(text, schema), // you choose the model
+});
+```
+
+- `readWebpage` reads HTML and plain text itself. For PDFs and other
+  documents, pass `readDocument`; `@absolutejs/rag` passes its document
+  loader, so its readers handle them out of the box.
+- `extractWebpage` checks the model's answer against the schema and returns
+  `schema_mismatch`, with what it received, when it does not fit.
+- `mapWebsite` returns same-origin URLs only, follows sitemap indexes, and
+  says when it cut the list short.

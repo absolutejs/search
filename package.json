@@ -1,8 +1,8 @@
 {
   "name": "@absolutejs/search",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "type": "module",
-  "description": "Provider-neutral web search, grounded evidence, and replaceable search adapters",
+  "description": "Provider-neutral web search and safe web reading: search adapters, grounded evidence, page and site readers",
   "license": "BSL-1.1",
   "author": "Alex Kahn",
   "repository": {
@@ -30,6 +30,14 @@
       "types": "./dist/brave.d.ts",
       "default": "./dist/brave.js"
     },
+    "./web": {
+      "types": "./dist/web/index.d.ts",
+      "default": "./dist/web/index.js"
+    },
+    "./web/playwright": {
+      "types": "./dist/web/playwright.d.ts",
+      "default": "./dist/web/playwright.js"
+    },
     "./manifest": {
       "types": "./dist/manifest.d.ts",
       "default": "./dist/manifest.js"
@@ -37,7 +45,7 @@
     "./manifest.json": "./dist/manifest.json"
   },
   "scripts": {
-    "build": "bun build src/index.ts src/brave.ts src/manifest.ts --outdir dist --target bun --external @sinclair/typebox && tsc --emitDeclarationOnly && absolute-manifest emit",
+    "build": "bun build src/index.ts src/brave.ts src/manifest.ts src/web/index.ts src/web/playwright.ts --outdir dist --root src --target bun --external @sinclair/typebox --external @sinclair/typebox/value --external linkedom --external @absolutejs/egress --external playwright-core && tsc --emitDeclarationOnly && absolute-manifest emit",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "check:package": "absolute-changelog check",
@@ -46,13 +54,24 @@
   "devDependencies": {
     "@types/bun": "^1.3.11",
     "typescript": "5.9.3",
-    "@absolutejs/changelog": "^0.6.0"
+    "@absolutejs/changelog": "^0.6.0",
+    "playwright-core": "1.60.0"
   },
   "dependencies": {
+    "@absolutejs/egress": "^0.3.3",
     "@absolutejs/manifest": "^0.9.0",
-    "@sinclair/typebox": "^0.34.0"
+    "@sinclair/typebox": "^0.34.0",
+    "linkedom": "0.18.13"
   },
   "absolutejs": {
     "manifestContract": 2
+  },
+  "peerDependencies": {
+    "playwright-core": "^1.60.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright-core": {
+      "optional": true
+    }
   }
 }
