@@ -5,6 +5,24 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "extractWebpage reads a page and returns host-model data checked against a TypeBox schema, or schema_mismatch with what was received."
+				},
+				{
+					"kind": "added",
+					"summary": "mapWebsite lists a site's same-origin pages from its sitemaps (robots.txt, sitemap indexes), else its home-page links."
+				},
+				{
+					"kind": "added",
+					"summary": "Web reading moves here from @absolutejs/rag: @absolutejs/search/web gives readWebpage, readWebsite, the public-network transport and page evidence, and @absolutejs/search/web/playwright the optional browser renderer. Non-HTML documents go to a host-supplied readDocument."
+				}
+			],
+			"date": "2026-12-05",
+			"version": "0.3.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "SearchAttempt includes optional errorCode and errorMessage fields for sanitized provider diagnostics.",
 					"symbols": [

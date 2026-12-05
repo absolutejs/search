@@ -1,0 +1,368 @@
+import {
+  extractWebEvidence,
+  hasIncompleteAppContent,
+  hasEmptyAppRoot,
+  type WebEvidence,
+} from "./evidence";
+import type { WebRedirect } from "./transport";
+import { websiteHtmlText } from "./text";
+export type { WebEvidence, WebLink, WebImage, WebMedia } from "./evidence";
+export type { WebRedirect } from "./transport";
+import {
+  fetchPublicWebResource,
+  validatePublicWebUrl,
+  WebReadError,
+  isWebReadError,
+  webReadFailureDetails,
+  type WebFetchResult,
+  type WebReadFailureDetails,
+} from "./transport";
+export {
+  fetchPublicWebResource,
+  validatePublicWebUrl,
+  isPublicWebAddress,
+  webReadDiagnostics,
+  webReadFailureDetails,
+  webTransportFailure,
+  WebReadError,
+  isWebReadError,
+} from "./transport";
+export type {
+  WebFetchResult,
+  WebFetchOptions,
+  WebReadFailureDetails,
+  WebReadDiagnostics,
+} from "./transport";
+export type WebReadAttempt = {
+  method: "http" | "browser";
+  status: string;
+  httpStatus?: number;
+  extractedChars?: number;
+  failure?: WebReadFailureDetails;
+  resourceFailures?: WebReadFailureDetails[];
+};
+export type WebReadResult = {
+  status: "ok" | "partial" | "error";
+  url: string;
+  finalUrl: string;
+  title: string | null;
+  text: string;
+  /** Complete extracted source, independent of the model-facing preview budget. */
+  fullText?: string;
+  originalChars?: number;
+  method: "http" | "browser";
+  truncated: boolean;
+  attempts: WebReadAttempt[];
+  failure?: WebReadFailureDetails;
+  error?: { code: string; message: string };
+  fetchedAt: string;
+  redirects: WebRedirect[];
+  evidence: WebEvidence;
+  limitations: string[];
+};
+export type WebRenderer = (
+  url: string,
+  options: { signal: AbortSignal },
+) => Promise<{
+  html: string;
+  text?: string;
+  url: string;
+  status: number;
+  redirects?: WebRedirect[];
+  settled?: boolean;
+  resourceFailures?: WebReadFailureDetails[];
+}>;
+/** Reads a non-HTML response (a PDF, an Office file) into text. Search reads
+ * HTML and plain text itself; anything else needs a host-supplied reader, so
+ * the web reader stays free of document-parsing dependencies. */
+export type WebDocumentReader = (input: {
+  body: Uint8Array;
+  contentType: string;
+  url: string;
+}) => Promise<{ text: string; title?: string | null }>;
+export type ReadWebpageOptions = {
+  url: string;
+  readDocument?: WebDocumentReader;
+  render?: WebRenderer;
+  signal?: AbortSignal;
+  maxChars?: number;
+  mode?: "auto" | "browser";
+  fetchResource?: typeof fetchPublicWebResource;
+};
+const messageFor = (error: unknown) =>
+  error instanceof Error ? error.message : "Website retrieval failed.";
+const codeFor = (error: unknown) =>
+  isWebReadError(error)
+    ? error.code
+    : error instanceof Error &&
+        /^(?:AbortError|TimeoutError)$/u.test(error.name)
+      ? "timeout"
+      : "fetch_failed";
+const cleanHtml = websiteHtmlText;
+const titleOf = (html: string) => {
+  const title = /<title\b[^>]*>([\s\S]*?)<\/title>/iu.exec(html)?.[1];
+  return title ? websiteHtmlText(`<html><body>${title}</body></html>`).replace(/\s+/gu, " ").trim() || null : null;
+};
+const isPlainText = (mime: string) =>
+  mime === "" ||
+  /^text\/|\/(?:json|xml|csv|markdown)\b|\+(?:json|xml)\b/iu.test(mime);
+const isShell = (html: string, text: string) =>
+  text.length < 300 ||
+  hasIncompleteAppContent(html) ||
+  /(?:enable|requires?|turn on)\s+javascript|javascript\s+(?:is\s+)?(?:disabled|required)/iu.test(
+    text,
+  ) ||
+  hasEmptyAppRoot(html);
+const isChallenge = (text: string) =>
+  /verify (?:that )?you are human|checking your browser|just a moment|enable javascript and cookies to continue|access denied/iu.test(
+    text.slice(0, 1000),
+  );
+/** Read prepared evidence, escalating thin HTML shells to a host-supplied browser. */
+export const readWebpage = async (
+  options: ReadWebpageOptions,
+): Promise<WebReadResult> => {
+  const attempts: WebReadAttempt[] = [];
+  const redirects: WebRedirect[] = [];
+  const limitations = [
+    "A page read is not exhaustive company research. Image labels are evidence supplied by the site, not independently verified customer relationships. Videos are not watched or transcribed unless caption text is returned.",
+  ];
+  let evidence: WebEvidence = {
+    links: [],
+    images: [],
+    media: [],
+    canonicalUrl: null,
+  };
+  const signal = options.signal ?? AbortSignal.timeout(45000);
+  const maxChars = Math.max(1000, Math.min(options.maxChars ?? 24000, 100000));
+  let finalUrl = options.url,
+    text = "",
+    title: string | null = null,
+    method: "http" | "browser" = "http";
+  let failure: WebReadFailureDetails | undefined;
+  const result = (
+    status: WebReadResult["status"],
+    error?: WebReadResult["error"],
+  ): WebReadResult => ({
+    status,
+    url: options.url,
+    finalUrl,
+    title,
+    text: text.slice(0, maxChars),
+    fullText: text,
+    originalChars: text.length,
+    method,
+    truncated: text.length > maxChars,
+    attempts,
+    redirects,
+    evidence,
+    limitations,
+    failure,
+    fetchedAt: new Date().toISOString(),
+    ...(error ? { error } : {}),
+  });
+  try {
+    validatePublicWebUrl(options.url);
+    let response: WebFetchResult | undefined;
+    try {
+      response = await (options.fetchResource ?? fetchPublicWebResource)(
+        options.url,
+        { signal, maxBytes: 5_000_000 },
+      );
+    } catch (error) {
+      if (isWebReadError(error))
+        failure = webReadFailureDetails(error.diagnostics?.failure);
+      attempts.push({
+        method: "http",
+        status: codeFor(error),
+        ...(isWebReadError(error)
+          ? { failure: error.diagnostics?.failure }
+          : {}),
+      });
+      if (
+        isWebReadError(error) &&
+        [
+          "blocked_url",
+          "dns_not_found",
+          "dns_unavailable",
+          "tls_error",
+          "response_headers_too_large",
+          "response_body_too_large",
+          "aborted",
+        ].includes(error.code)
+      )
+        throw error;
+      if (!options.render) throw error;
+    }
+    let needsBrowser = options.mode === "browser" || !response;
+    if (response) {
+      finalUrl = response.url;
+      redirects.push(...(response.redirects ?? []));
+      const mime = response.headers["content-type"] ?? "";
+      const raw = new TextDecoder().decode(response.body);
+      const html =
+        /html/iu.test(mime) || /^\s*(?:<!doctype html|<html)/iu.test(raw);
+      if (response.status >= 200 && response.status < 300) {
+        if (html) {
+          evidence = extractWebEvidence(raw, finalUrl);
+          text = cleanHtml(raw);
+          title = titleOf(raw);
+          needsBrowser ||= isShell(raw, text) || isChallenge(text);
+        } else {
+          if (isPlainText(mime)) {
+            text = raw.replace(/\r\n?/gu, "\n").trim();
+          } else if (options.readDocument) {
+            const doc = await options.readDocument({
+              body: response.body,
+              contentType: mime,
+              url: finalUrl,
+            });
+            text = doc.text;
+            title = doc.title ?? null;
+          } else
+            return result("error", {
+              code: "unsupported_content",
+              message: `Website returned ${mime || "an unknown content type"}, which needs a document reader.`,
+            });
+        }
+        attempts.push({
+          method: "http",
+          status: text ? "extracted" : "empty",
+          httpStatus: response.status,
+          extractedChars: text.length,
+        });
+      } else {
+        attempts.push({
+          method: "http",
+          status: "http_error",
+          httpStatus: response.status,
+        });
+        if (![401, 403, 429, 503].includes(response.status))
+          return result("error", {
+            code: "http_error",
+            message: `Website returned HTTP ${response.status}.`,
+          });
+        needsBrowser = true;
+      }
+    }
+    if (needsBrowser) {
+      if (!options.render)
+        return result(text ? "partial" : "error", {
+          code: "rendering_required",
+          message:
+            "Static HTML was incomplete. Browser rendering is required; this is not evidence that the site has no information.",
+        });
+      try {
+        method = "browser";
+        const rendered = await options.render(finalUrl, { signal });
+        finalUrl = rendered.url;
+        validatePublicWebUrl(finalUrl);
+        redirects.push(...(rendered.redirects ?? []));
+        const previous = { text, title, evidence };
+        evidence = extractWebEvidence(rendered.html, finalUrl);
+        if (rendered.settled === false)
+          limitations.push(
+            "Browser content did not reach the readability threshold before the wait limit.",
+          );
+        text = rendered.text?.trim() ?? cleanHtml(rendered.html);
+        title = titleOf(rendered.html) ?? title;
+        attempts.push({
+          method: "browser",
+          ...(rendered.resourceFailures?.length
+            ? { resourceFailures: rendered.resourceFailures }
+            : {}),
+          status: text ? "extracted" : "empty",
+          httpStatus: rendered.status,
+          extractedChars: text.length,
+        });
+        const renderingFailure = (
+          error: NonNullable<WebReadResult["error"]>,
+        ) => {
+          if (previous.text && !isChallenge(previous.text)) {
+            text = previous.text;
+            title = previous.title;
+            evidence = previous.evidence;
+            return result("partial", error);
+          }
+          return result("error", error);
+        };
+        if (rendered.status === 401)
+          return renderingFailure({
+            code: "authentication_required",
+            message: "This page requires sign-in.",
+          });
+        if ([403, 429].includes(rendered.status) || isChallenge(text))
+          return renderingFailure({
+            code: "access_blocked",
+            message:
+              "The website blocked automated access or presented a verification challenge.",
+          });
+        if (rendered.status >= 400)
+          return renderingFailure({
+            code: "http_error",
+            message: `Website returned HTTP ${rendered.status}.`,
+          });
+        if (
+          !text ||
+          /^(?:loading[.\s]*|please wait[.\s]*)$/iu.test(text) ||
+          /(?:enable|requires?)\s+javascript/iu.test(text)
+        )
+          return renderingFailure({
+            code: "rendering_incomplete",
+            message:
+              "The page still provided no usable text after browser rendering.",
+          });
+        if (rendered.settled === false)
+          return result("partial", {
+            code: "rendering_incomplete",
+            message:
+              "Some content was extracted, but the application did not reach the readability threshold. Do not treat it as complete.",
+          });
+      } catch (error) {
+        if (isWebReadError(error))
+          failure = webReadFailureDetails(error.diagnostics?.failure);
+        attempts.push({
+          method: "browser",
+          status: codeFor(error),
+          ...(isWebReadError(error)
+            ? { failure: error.diagnostics?.failure }
+            : {}),
+        });
+        return result(text ? "partial" : "error", {
+          code: codeFor(error),
+          message: messageFor(error),
+        });
+      }
+    }
+    return text
+      ? result("ok")
+      : result("error", {
+          code: "no_readable_content",
+          message: "The page returned no readable text.",
+        });
+  } catch (error) {
+    if (isWebReadError(error))
+      failure = webReadFailureDetails(error.diagnostics?.failure);
+    return result("error", {
+      code: codeFor(error),
+      message: messageFor(error),
+    });
+  }
+};
+
+export { readWebsite } from "./website";
+
+export {
+  createWebsiteReaderClient,
+  parseWebsiteServiceResult,
+  type WebsiteServiceResult,
+} from "./remote";
+
+export { createWebpageReaderClient } from "./remote";
+export { mapWebsite } from "./map";
+export type { MapWebsiteOptions, MapWebsiteResult } from "./map";
+export { extractWebpage } from "./extract";
+export type {
+  ExtractWebpageOptions,
+  ExtractWebpageResult,
+  WebExtractor,
+} from "./extract";
