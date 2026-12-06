@@ -12,6 +12,10 @@ import type { WebRenderer } from "./index";
 /** Fresh contexts share a browser, never cookies; all HTTP traffic uses pinned public DNS. */
 export const createPlaywrightWebRenderer = (
   options: {
+    /** Run Chromium with its own sandbox. Off by default, as in Playwright:
+     *  in a container it needs a seccomp profile that allows user
+     *  namespaces. Turn it on where the host provides one. */
+    chromiumSandbox?: boolean;
     executablePath?: string;
     fetchResource?: typeof fetchPublicWebResource;
   } = {},
@@ -21,6 +25,7 @@ export const createPlaywrightWebRenderer = (
   const launch = async () => {
     if (browser?.isConnected()) return browser;
     launching ??= chromium.launch({
+      chromiumSandbox: options.chromiumSandbox ?? false,
       headless: true,
       executablePath: options.executablePath,
       args: ["--disable-dev-shm-usage"],

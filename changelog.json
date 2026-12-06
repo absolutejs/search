@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "createPlaywrightWebRenderer takes chromiumSandbox to run Chromium with its own sandbox, for hosts whose seccomp profile allows the user namespaces it needs.",
+					"symbols": [
+						"createPlaywrightWebRenderer"
+					]
+				}
+			],
+			"date": "2026-12-06",
+			"version": "0.4.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "extractWebpage reads a page and returns host-model data checked against a TypeBox schema, or schema_mismatch with what was received."
 				},
 				{

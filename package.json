@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/search",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Provider-neutral web search and safe web reading: search adapters, grounded evidence, page and site readers",
   "license": "BSL-1.1",
