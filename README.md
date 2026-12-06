@@ -54,3 +54,6 @@ const facts = await extractWebpage({
   `schema_mismatch`, with what it received, when it does not fit.
 - `mapWebsite` returns same-origin URLs only, follows sitemap indexes, and
   says when it cut the list short.
+- `createPlaywrightWebRenderer({ chromiumSandbox: true })` runs Chromium with
+  its own sandbox. Off by default, as in Playwright: inside a container it
+  needs a seccomp profile that allows user namespaces.
