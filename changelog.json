@@ -15,7 +15,12 @@
 					"kind": "added",
 					"summary": "Readers obey robots.txt: createRobotsPolicy (RFC 9309) and a robots option on readWebpage, readWebsite and mapWebsite, which refuse disallowed pages with robots_disallowed and declare the reader's user agent.",
 					"symbols": [
-						"robotsProductToken"
+						"createRobotsPolicy",
+						"parseRobots",
+						"robotsAllows",
+						"robotsProductToken",
+						"ReadWebpageOptions",
+						"MapWebsiteOptions"
 					]
 				}
 			],
