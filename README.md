@@ -57,3 +57,28 @@ const facts = await extractWebpage({
 - `createPlaywrightWebRenderer({ chromiumSandbox: true })` runs Chromium with
   its own sandbox. Off by default, as in Playwright: inside a container it
   needs a seccomp profile that allows user namespaces.
+
+### robots.txt
+
+A reader that declares itself obeys the site's rules (RFC 9309). Give the
+policy your user agent; it is sent with every request, and its first word is
+the product token the site's rules are matched against.
+
+```ts
+import { createRobotsPolicy, readWebpage } from "@absolutejs/search/web";
+
+const userAgent = "ExampleReader/1.0 (+https://example.com/bot)";
+const robots = createRobotsPolicy({ userAgent });
+const render = createPlaywrightWebRenderer({ userAgent });
+
+const page = await readWebpage({ url: "https://example.com/a", render, robots });
+// page.error?.code === "robots_disallowed" when the rules refuse it
+```
+
+- A refused page is never fetched or rendered, and neither is a page a
+  redirect or the browser lands on when the rules refuse that one.
+- No robots.txt (a 4xx) allows everything. A robots.txt that answers 5xx or
+  can't be reached refuses the whole site until it can be read.
+- Each site's rules are cached for up to a day (`cacheMs`, at most 24 hours).
+- `readWebsite` follows only allowed links, and `mapWebsite` uses the
+  sitemaps the rules name and leaves refused pages out.

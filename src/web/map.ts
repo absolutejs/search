@@ -1,4 +1,5 @@
 import { readWebpage, type ReadWebpageOptions } from "./index";
+import type { WebRobotsPolicy } from "./robots";
 import { fetchPublicWebResource } from "./transport";
 
 export type MapWebsiteOptions = {
@@ -9,6 +10,9 @@ export type MapWebsiteOptions = {
   fetchResource?: typeof fetchPublicWebResource;
   /** Used only for the home-page fallback when a site has no sitemap. */
   render?: ReadWebpageOptions["render"];
+  /** Obey the site's robots.txt: its sitemaps are the ones it names, and
+   *  pages its rules refuse are left out of the map. */
+  robots?: WebRobotsPolicy;
 };
 export type MapWebsiteResult = {
   url: string;
@@ -51,7 +55,12 @@ export const mapWebsite = async (
   const { origin } = new URL(options.url);
   const text = async (url: string) => {
     try {
-      const response = await fetchResource(url, { signal });
+      const response = await fetchResource(url, {
+        signal,
+        ...(options.robots
+          ? { headers: { "user-agent": options.robots.userAgent } }
+          : {}),
+      });
       return response.status >= 200 && response.status < 300
         ? new TextDecoder().decode(response.body)
         : null;
@@ -60,10 +69,16 @@ export const mapWebsite = async (
       return null;
     }
   };
-  const robots = (await text(`${origin}/robots.txt`)) ?? "";
-  const queue = [
-    ...robots.matchAll(/^\s*sitemap\s*:\s*(\S+)/gimu),
-  ].flatMap((match) => sameOrigin(origin, match[1] ?? "") ?? []);
+  const named = options.robots
+    ? await options.robots.sitemaps(options.url, signal)
+    : [
+        ...((await text(`${origin}/robots.txt`)) ?? "").matchAll(
+          /^\s*sitemap\s*:\s*(\S+)/gimu,
+        ),
+      ].map((match) => match[1] ?? "");
+  const allowed = async (url: string) =>
+    !options.robots || (await options.robots.allows(url, signal));
+  const queue = named.flatMap((entry) => sameOrigin(origin, entry) ?? []);
   if (queue.length === 0) queue.push(`${origin}/sitemap.xml`);
   const sitemaps: string[] = [];
   const urls = new Set<string>();
@@ -71,6 +86,7 @@ export const mapWebsite = async (
   while (queue.length > 0 && sitemaps.length < MAX_SITEMAPS) {
     const sitemap = queue.shift()!;
     if (sitemaps.includes(sitemap)) continue;
+    if (!(await allowed(sitemap))) continue;
     const xml = await text(sitemap);
     if (!xml || !/<(?:urlset|sitemapindex)\b/iu.test(xml)) continue;
     sitemaps.push(sitemap);
@@ -80,6 +96,7 @@ export const mapWebsite = async (
       continue;
     }
     for (const entry of entries) {
+      if (!(await allowed(entry))) continue;
       if (urls.size >= maxUrls) {
         truncated = true;
         break;
@@ -99,14 +116,17 @@ export const mapWebsite = async (
   const home = await readWebpage({
     fetchResource,
     render: options.render,
+    robots: options.robots,
     signal,
     url: options.url,
   });
   const linked = [
-    home.finalUrl,
+    ...(home.status === "error" ? [] : [home.finalUrl]),
     ...home.evidence.links.map((link) => link.url),
   ].flatMap((link) => sameOrigin(origin, link) ?? []);
-  const unique = [...new Set(linked)];
+  const unique: string[] = [];
+  for (const link of new Set(linked))
+    if (await allowed(link)) unique.push(link);
   return {
     sitemaps,
     source: "links",

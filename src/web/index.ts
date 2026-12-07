@@ -6,6 +6,7 @@ import {
 } from "./evidence";
 import type { WebRedirect } from "./transport";
 import { websiteHtmlText } from "./text";
+import type { WebRobotsPolicy } from "./robots";
 export type { WebEvidence, WebLink, WebImage, WebMedia } from "./evidence";
 export type { WebRedirect } from "./transport";
 import {
@@ -88,6 +89,14 @@ export type ReadWebpageOptions = {
   maxChars?: number;
   mode?: "auto" | "browser";
   fetchResource?: typeof fetchPublicWebResource;
+  /** Obey the site's robots.txt and declare this reader's user agent. A page
+   *  the rules refuse is not fetched or rendered: the read fails with
+   *  `robots_disallowed`. */
+  robots?: WebRobotsPolicy;
+};
+const ROBOTS_REFUSAL = {
+  code: "robots_disallowed",
+  message: "The site's robots.txt does not allow this page to be read.",
 };
 const messageFor = (error: unknown) =>
   error instanceof Error ? error.message : "Website retrieval failed.";
@@ -160,13 +169,25 @@ export const readWebpage = async (
     fetchedAt: new Date().toISOString(),
     ...(error ? { error } : {}),
   });
+  const refused = async (url: string) =>
+    options.robots ? !(await options.robots.allows(url, signal)) : false;
   try {
     validatePublicWebUrl(options.url);
+    if (await refused(options.url)) {
+      attempts.push({ method: "http", status: "robots_disallowed" });
+      return result("error", ROBOTS_REFUSAL);
+    }
     let response: WebFetchResult | undefined;
     try {
       response = await (options.fetchResource ?? fetchPublicWebResource)(
         options.url,
-        { signal, maxBytes: 5_000_000 },
+        {
+          signal,
+          maxBytes: 5_000_000,
+          ...(options.robots
+            ? { headers: { "user-agent": options.robots.userAgent } }
+            : {}),
+        },
       );
     } catch (error) {
       if (isWebReadError(error))
@@ -197,6 +218,10 @@ export const readWebpage = async (
     if (response) {
       finalUrl = response.url;
       redirects.push(...(response.redirects ?? []));
+      if (finalUrl !== options.url && (await refused(finalUrl))) {
+        attempts.push({ method: "http", status: "robots_disallowed" });
+        return result("error", ROBOTS_REFUSAL);
+      }
       const mime = response.headers["content-type"] ?? "";
       const raw = new TextDecoder().decode(response.body);
       const html =
@@ -253,9 +278,20 @@ export const readWebpage = async (
         });
       try {
         method = "browser";
+        if (await refused(finalUrl)) {
+          attempts.push({ method: "browser", status: "robots_disallowed" });
+          return result("error", ROBOTS_REFUSAL);
+        }
         const rendered = await options.render(finalUrl, { signal });
         finalUrl = rendered.url;
         validatePublicWebUrl(finalUrl);
+        // A page that navigated itself somewhere the rules refuse is not kept.
+        if (await refused(finalUrl)) {
+          text = "";
+          title = null;
+          attempts.push({ method: "browser", status: "robots_disallowed" });
+          return result("error", ROBOTS_REFUSAL);
+        }
         redirects.push(...(rendered.redirects ?? []));
         const previous = { text, title, evidence };
         evidence = extractWebEvidence(rendered.html, finalUrl);
@@ -359,6 +395,13 @@ export {
 
 export { createWebpageReaderClient } from "./remote";
 export { mapWebsite } from "./map";
+export {
+  createRobotsPolicy,
+  parseRobots,
+  robotsAllows,
+  robotsProductToken,
+} from "./robots";
+export type { RobotsRules, WebRobotsPolicy } from "./robots";
 export type { MapWebsiteOptions, MapWebsiteResult } from "./map";
 export { extractWebpage } from "./extract";
 export type {
