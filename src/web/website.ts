@@ -94,11 +94,16 @@ export const readWebsite = async (
   for (const url of tracks) {
     if (signal.aborted) break;
     try {
+      if (options.robots && !(await options.robots.allows(url, signal)))
+        throw new Error("Disallowed by robots.txt");
       const response = await (options.fetchResource ?? fetchPublicWebResource)(
         url,
         {
           signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
           maxBytes: 250000,
+          ...(options.robots
+            ? { headers: { "user-agent": options.robots.userAgent } }
+            : {}),
         },
       );
       if (response.status !== 200) throw new Error(`HTTP ${response.status}`);

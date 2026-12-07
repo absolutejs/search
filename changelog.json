@@ -6,6 +6,26 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "createPlaywrightWebRenderer takes userAgent, so a rendered read declares the same reader as its fetches.",
+					"symbols": [
+						"createPlaywrightWebRenderer"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Readers obey robots.txt: createRobotsPolicy (RFC 9309) and a robots option on readWebpage, readWebsite and mapWebsite, which refuse disallowed pages with robots_disallowed and declare the reader's user agent.",
+					"symbols": [
+						"robotsProductToken"
+					]
+				}
+			],
+			"date": "2026-12-07",
+			"version": "0.5.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "createPlaywrightWebRenderer takes chromiumSandbox to run Chromium with its own sandbox, for hosts whose seccomp profile allows the user namespaces it needs.",
 					"symbols": [
 						"createPlaywrightWebRenderer"

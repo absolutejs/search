@@ -18,6 +18,9 @@ export const createPlaywrightWebRenderer = (
     chromiumSandbox?: boolean;
     executablePath?: string;
     fetchResource?: typeof fetchPublicWebResource;
+    /** The user agent the browser declares, for a reader that obeys
+     *  robots.txt under its own name (createRobotsPolicy). */
+    userAgent?: string;
   } = {},
 ) => {
   let browser: Browser | undefined;
@@ -44,6 +47,7 @@ export const createPlaywrightWebRenderer = (
     const context = await instance.newContext({
       serviceWorkers: "block",
       acceptDownloads: false,
+      ...(options.userAgent ? { userAgent: options.userAgent } : {}),
     });
     const abort = () => {
       void context.close().catch(() => {});
