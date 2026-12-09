@@ -1,9 +1,9 @@
 {
   "name": "@absolutejs/search",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "description": "Provider-neutral web search and safe web reading: search adapters, grounded evidence, page and site readers",
-  "license": "BSL-1.1",
+  "license": "BUSL-1.1",
   "author": "Alex Kahn",
   "repository": {
     "type": "git",
