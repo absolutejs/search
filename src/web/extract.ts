@@ -1,5 +1,5 @@
-import { Value } from "@sinclair/typebox/value";
-import type { Static, TSchema } from "@sinclair/typebox";
+import { Value } from "typebox/value";
+import type { Static, TSchema } from "typebox";
 import {
   readWebpage,
   type ReadWebpageOptions,
@@ -65,9 +65,9 @@ export const extractWebpage = async <Schema extends TSchema>(
       error: {
         code: "schema_mismatch",
         message:
-          [...Value.Errors(schema, received)]
+          Value.Errors(schema, received)
             .slice(0, 5)
-            .map((error) => `${error.path || "/"}: ${error.message}`)
+            .map((error) => `${error.instancePath || "/"}: ${error.message}`)
             .join("; ") || "The extracted data did not match the schema.",
       },
       page,
