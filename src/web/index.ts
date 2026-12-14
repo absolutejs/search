@@ -112,6 +112,17 @@ const titleOf = (html: string) => {
   const title = /<title\b[^>]*>([\s\S]*?)<\/title>/iu.exec(html)?.[1];
   return title ? websiteHtmlText(`<html><body>${title}</body></html>`).replace(/\s+/gu, " ").trim() || null : null;
 };
+const PAGE_BYTES = 5_000_000;
+const PDF_BYTES = 20_000_000;
+const pdfPath = (url: string) => /\.pdf$/iu.test(new URL(url).pathname);
+const pdfSignature = (body: Uint8Array) =>
+  body[0] === 0x25 && body[1] === 0x50 && body[2] === 0x44 &&
+  body[3] === 0x46 && body[4] === 0x2d;
+const pdfResponse = (response: WebFetchResult) =>
+  response.status === 200 &&
+  /^(?:application\/(?:pdf|octet-stream))?$/iu.test(
+    response.headers["content-type"]?.split(";")[0]?.trim() ?? "",
+  ) && pdfSignature(response.body);
 const isPlainText = (mime: string) =>
   mime === "" ||
   /^text\/|\/(?:json|xml|csv|markdown)\b|\+(?:json|xml)\b/iu.test(mime);
@@ -179,16 +190,26 @@ export const readWebpage = async (
     }
     let response: WebFetchResult | undefined;
     try {
+      // Only a document-capable reader requesting a PDF gets a larger
+      // transport budget. Validate the returned bytes before any decoding.
+      const maxBytes = options.readDocument && pdfPath(options.url) ? PDF_BYTES : PAGE_BYTES;
       response = await (options.fetchResource ?? fetchPublicWebResource)(
         options.url,
         {
           signal,
-          maxBytes: 5_000_000,
+          maxBytes,
           ...(options.robots
             ? { headers: { "user-agent": options.robots.userAgent } }
             : {}),
         },
       );
+      signal.throwIfAborted();
+      const allowed = pdfResponse(response) ? maxBytes : PAGE_BYTES;
+      if (response.body.byteLength > allowed)
+        throw new WebReadError("response_body_too_large", "Website response exceeded the safe read limit.", {
+          attempts: [],
+          failure: { stage: "request", limitBytes: allowed, transportCode: "ERR_RESPONSE_BODY_TOO_LARGE" },
+        });
     } catch (error) {
       if (isWebReadError(error))
         failure = webReadFailureDetails(error.diagnostics?.failure);
@@ -223,7 +244,8 @@ export const readWebpage = async (
         return result("error", ROBOTS_REFUSAL);
       }
       const mime = response.headers["content-type"] ?? "";
-      const raw = new TextDecoder().decode(response.body);
+      const pdf = options.readDocument && pdfResponse(response);
+      const raw = pdf ? "" : new TextDecoder().decode(response.body);
       const html =
         /html/iu.test(mime) || /^\s*(?:<!doctype html|<html)/iu.test(raw);
       if (response.status >= 200 && response.status < 300) {
@@ -233,14 +255,16 @@ export const readWebpage = async (
           title = titleOf(raw);
           needsBrowser ||= isShell(raw, text) || isChallenge(text);
         } else {
-          if (isPlainText(mime)) {
+          if (!pdf && isPlainText(mime)) {
             text = raw.replace(/\r\n?/gu, "\n").trim();
           } else if (options.readDocument) {
             const doc = await options.readDocument({
               body: response.body,
-              contentType: mime,
+              contentType: pdf ? "application/pdf" : mime,
               url: finalUrl,
             });
+            signal.throwIfAborted();
+            if (pdf) needsBrowser = false;
             text = doc.text;
             title = doc.title ?? null;
           } else

@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "Read PDFs up to 20 MB on PDF paths with a document loader after checking the file signature and response type, while keeping the 5 MB page limit",
+					"symbols": [
+						"readWebpage"
+					]
+				}
+			],
+			"date": "2026-12-14",
+			"version": "0.5.3"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Builds its manifest with typebox 1.x, which @absolutejs/manifest 0.10 requires; with @sinclair/typebox, tools were refused when called",
 					"symbols": [
 						"manifest"

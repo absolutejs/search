@@ -49,7 +49,10 @@ const facts = await extractWebpage({
 
 - `readWebpage` reads HTML and plain text itself. For PDFs and other
   documents, pass `readDocument`; `@absolutejs/rag` passes its document
-  loader, so its readers handle them out of the box.
+  loader, so its readers handle them out of the box. Requests for a `.pdf`
+  path with a document reader allow up to 20,000,000 bytes for complete PDF
+  responses. The reader checks the response type and PDF signature before
+  parsing. Other pages retain the 5,000,000-byte limit.
 - `extractWebpage` checks the model's answer against the schema and returns
   `schema_mismatch`, with what it received, when it does not fit.
 - `mapWebsite` returns same-origin URLs only, follows sitemap indexes, and
