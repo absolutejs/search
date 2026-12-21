@@ -1,0 +1,38 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAMoLVIVquOonWkJyGky0uQHc3bANCVLJUcCLcv/2+hVQ=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "cf6792067a9bb1601a8e51b73ae472ec132afd94",
+    "tree": "57cab5a0b68ca733833cd5366a75e941bd49c12d",
+    "repository": "https://github.com/absolutejs/search.git",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.2",
+    "scope": "Local package checks and signed tarball. CI builds independently.",
+    "environment": {
+      "NODE_OPTIONS": "--max-old-space-size=2280",
+      "TELEMETRY_OFF": "1"
+    },
+    "artifact": "search.tgz",
+    "artifactSha256": "78e5c7305e95c1dd5bf00d651cc38d1552d14bf9d6a59765cc34ed06fed0d10b",
+    "logSha256": "a01bc9f296f3f21d350844ba512d9f5da68f7395c784e74517417e1f27f70551",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail\nbun install --frozen-lockfile\nbun run typecheck\nbun run build\nbun test --max-concurrency=1\nbun run check:package\nbun pm pack --ignore-scripts --quiet --filename \"$W/search.tgz\"\nsha256sum \"$W/search.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T08:13:39.360Z",
+      "sourceTree": "57cab5a0b68ca733833cd5366a75e941bd49c12d",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "57b60b06aa0ed54ef55e3a739c7d22154f3d7335ceb9c96ea2becb77baa0797d",
+        "signature": "Ihbh8obrv03DRIIAzsx8zwwaxjlD9YotT/tgzzJbc5XNUqVu86Ob9rGEyEGkpTFA5HOo3YEqsm3TLUpilpBYBw=="
+      }
+    }
+  },
+  "signatureOfCompactJson": "+PqtELUbgCetyFtY4NASmALx0S7ezsKNzUEmmC+dyCDUojAfJLl7+FKwK4rXQ9OqGCzrnuVsj8uEf3iWjilRDQ=="
+}
