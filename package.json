@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/search",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "type": "module",
   "description": "Provider-neutral web search and safe web reading: search adapters, grounded evidence, page and site readers",
   "license": "BUSL-1.1",
@@ -58,7 +58,7 @@
     "playwright-core": "1.60.0"
   },
   "dependencies": {
-    "@absolutejs/egress": "^0.3.5",
+    "@absolutejs/egress": "^0.4.0",
     "@absolutejs/manifest": "^0.10.0",
     "typebox": "^1.4.8",
     "linkedom": "0.18.13"

@@ -85,3 +85,20 @@ const page = await readWebpage({ url: "https://example.com/a", render, robots })
 - Each site's rules are cached for up to a day (`cacheMs`, at most 24 hours).
 - `readWebsite` follows only allowed links, and `mapWebsite` uses the
   sitemaps the rules name and leaves refused pages out.
+
+## Migrating to Search 0.6
+
+Web redirects stay on the same origin by default. Configure exact HTTPS origins in trusted host code. Include every destination, even the original site when a chain returns there. Do not accept this setting from search results, crawled pages or model arguments.
+
+```ts
+const page = await readWebpage({
+  url: "https://example.org/",
+  allowedRedirectOrigins: ["https://www.example.org"],
+});
+```
+
+The built-in HTTP reader uses Egress 0.4 to check each hop, drops caller headers on origin changes and refuses redirects that replay a write. The Playwright reader checks navigation, redirects and cross-origin resources. List required script and data origins explicitly. The same policy applies to site maps, captions and extracted pages. Configure robots policies and isolated reader clients separately.
+
+For an isolated reader, configure the origins on the trusted client and enforce the policy again on the service. The service must intersect requests with its own allowlist. Client result checks cannot prevent network activity inside another process. Custom transports and renderers must authorize each request before sending, return the actual final URL and report redirect history. A blocked redirect is a policy decision. Do not fall back to an unrestricted reader.
+
+The Chromium context runs offline. The host reader fulfills intercepted requests, so pages that rely on the browser online indicator may behave differently. A top-level HTTP redirect starts a fresh guarded navigation. A subresource can redirect within its own origin. Load approved cross-origin assets directly because the renderer refuses to serve another origin's redirected bytes at the original asset URL.

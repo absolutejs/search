@@ -3,6 +3,7 @@ import { parseHTML } from "linkedom";
 /** Website research needs the whole page, not the highest-scoring article fragment. */
 export const websiteHtmlText = (html: string): string => {
   const { document } = parseHTML(html);
+  if (!document.documentElement) return "";
   document
     .querySelectorAll(
       "script,style,template,noscript,svg,[hidden],[aria-hidden=true]",

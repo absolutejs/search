@@ -1,5 +1,7 @@
 import { chromium, type Browser } from "playwright-core";
 import {
+  webRedirectGuard,
+  checkWebResult,
   fetchPublicWebResource,
   validatePublicWebUrl,
   WebReadError,
@@ -40,12 +42,17 @@ export const createPlaywrightWebRenderer = (
       launching = undefined;
     }
   };
-  const renderOnce: WebRenderer = async (url, { signal }) => {
+  const renderOnce: WebRenderer = async (
+    url,
+    { signal, allowedRedirectOrigins },
+  ) => {
+    const guard = webRedirectGuard(allowedRedirectOrigins);
     validatePublicWebUrl(url);
     signal.throwIfAborted();
     const instance = await launch();
     const context = await instance.newContext({
       serviceWorkers: "block",
+      offline: true,
       acceptDownloads: false,
       ...(options.userAgent ? { userAgent: options.userAgent } : {}),
     });
@@ -54,14 +61,21 @@ export const createPlaywrightWebRenderer = (
     };
     signal.addEventListener("abort", abort, { once: true });
     const redirects: WebRedirect[] = [];
+    let pendingLocation: string | undefined;
+    let loading = true;
+    let lastStatus = 200;
     let navigationFailure: WebReadError | undefined;
     const resourceFailures: WebReadFailureDetails[] = [];
     let count = 0,
       bytes = 0;
     try {
+      let previousUrl = url;
       await context.routeWebSocket("**/*", (socket) => socket.close());
       await context.route("**/*", async (route) => {
         const request = route.request();
+        const navigation =
+          request.isNavigationRequest() &&
+          request.frame() === context.pages()[0]?.mainFrame();
         try {
           if (
             ++count > 80 ||
@@ -69,55 +83,126 @@ export const createPlaywrightWebRenderer = (
             ["image", "media", "font"].includes(request.resourceType())
           )
             return await route.abort();
+          const target = request.url();
+          validatePublicWebUrl(target);
+          const crossed =
+            new URL(previousUrl).origin !== new URL(target).origin;
+          if (crossed) guard(previousUrl, target, request.method(), 307);
           const body = request.postData() ?? undefined;
           if (body && body.length > 100_000) return await route.abort();
           const original = request.headers();
           const headers: Record<string, string> = {};
-          for (const key of ["accept", "content-type", "origin", "user-agent"])
-            if (original[key]) headers[key] = original[key];
-          const response = await (
-            options.fetchResource ?? fetchPublicWebResource
-          )(request.url(), {
-            signal,
-            maxBytes: 5_000_000,
-            method: request.method(),
-            body,
-            headers,
-            redirect: "manual",
-          });
-          if (
-            request.isNavigationRequest() &&
-            request.frame() === context.pages()[0]?.mainFrame() &&
-            [301, 302, 303, 307, 308].includes(response.status) &&
-            response.headers.location
-          ) {
-            redirects.push({
-              from: request.url(),
-              to: new URL(response.headers.location, request.url()).href,
-              kind: "http",
-              status: response.status,
+          if (!crossed)
+            for (const key of [
+              "accept",
+              "content-type",
+              "origin",
+              "user-agent",
+            ])
+              if (original[key]) headers[key] = original[key];
+          let current = target;
+          let method = request.method();
+          let payload = body;
+          // Chromium must never follow a network Location itself. Its route
+          // handler only receives the first request in a native redirect chain.
+          for (let hop = 0; ; hop++) {
+            const response = await (
+              options.fetchResource ?? fetchPublicWebResource
+            )(current, {
+              signal,
+              maxBytes: 5_000_000,
+              method,
+              body: payload,
+              headers,
+              redirect: "manual",
+              allowedRedirectOrigins,
             });
+            bytes += response.body.byteLength;
+            checkWebResult(current, response, allowedRedirectOrigins);
+            if (new URL(response.url).origin !== new URL(current).origin)
+              throw new WebReadError(
+                "blocked_url",
+                "Expected a manual response.",
+              );
+            if (![301, 302, 303, 307, 308].includes(response.status)) {
+              if (navigation) lastStatus = response.status;
+              await route.fulfill({
+                status: response.status,
+                headers: response.headers,
+                body: Buffer.from(response.body),
+              });
+              return;
+            }
+            if (
+              !response.headers.location ||
+              hop >= 5 ||
+              redirects.length >= 5 ||
+              bytes > 20_000_000
+            )
+              throw new WebReadError(
+                "redirect_limit",
+                "Invalid or excessive redirect chain.",
+              );
+            const plan = guard(
+              current,
+              response.headers.location,
+              method,
+              response.status,
+              hop + 1,
+            );
+            if (navigation) {
+              redirects.push({
+                from: current,
+                to: plan.next.href,
+                kind: "http",
+                status: response.status,
+              });
+              // During initial load the caller drives the next top-level URL.
+              // A later client navigation gets an inert local refresh document.
+              if (loading) pendingLocation = plan.next.href;
+              const escaped = plan.next.href
+                .replaceAll("&", "&amp;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("<", "&lt;");
+              await route.fulfill({
+                status: 200,
+                contentType: "text/html",
+                body: loading
+                  ? "<!doctype html>"
+                  : '<meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=' +
+                    escaped +
+                    '">',
+              });
+              return;
+            }
+            // Fulfilling a different origin's bytes under the original URL
+            // would change the resource's browser security context.
+            if (plan.crossed)
+              throw new WebReadError(
+                "blocked_url",
+                "Cross-origin subresource redirect.",
+              );
+            if (plan.dropBodyHeaders) delete headers["content-type"];
+            current = plan.next.href;
+            payload = undefined;
+            method = plan.method;
           }
-          bytes += response.body.byteLength;
-          await route.fulfill({
-            status: response.status,
-            headers: response.headers,
-            body: Buffer.from(response.body),
-          });
         } catch (error) {
           const failure = webTransportFailure(error, "request");
-          if (
-            request.isNavigationRequest() &&
-            request.frame() === context.pages()[0]?.mainFrame()
+          if (navigation) {
+            navigationFailure ??= failure;
+            await route.abort().catch(() => {});
+            await context.close().catch(() => {});
+            return;
+          } else if (
+            failure.diagnostics?.failure &&
+            resourceFailures.length < 8
           )
-            navigationFailure = failure;
-          else if (failure.diagnostics?.failure && resourceFailures.length < 8)
             resourceFailures.push(failure.diagnostics.failure);
           await route.abort().catch(() => {});
         }
       });
       const page = await context.newPage();
-      let previousUrl = url;
       page.on("framenavigated", (frame) => {
         if (frame !== page.mainFrame() || !/^https?:/u.test(frame.url()))
           return;
@@ -126,21 +211,27 @@ export const createPlaywrightWebRenderer = (
           redirects.push({ from: previousUrl, to: next, kind: "client" });
         previousUrl = next;
       });
-      const response = await page
-        .goto(url, {
-          waitUntil: "domcontentloaded",
-          timeout: 25000,
-        })
-        .catch((error) => {
-          if (navigationFailure) throw navigationFailure;
-          if (error instanceof Error && error.name === "TimeoutError")
-            throw new WebReadError(
-              "renderer_timeout",
-              "Browser navigation timed out",
-              { attempts: [], failure: { stage: "navigation" } },
-            );
-          throw error;
-        });
+      let destination = url;
+      do {
+        pendingLocation = undefined;
+        await page
+          .goto(destination, {
+            waitUntil: "domcontentloaded",
+            timeout: 25000,
+          })
+          .catch((error) => {
+            if (navigationFailure) throw navigationFailure;
+            if (error instanceof Error && error.name === "TimeoutError")
+              throw new WebReadError(
+                "renderer_timeout",
+                "Browser navigation timed out",
+                { attempts: [], failure: { stage: "navigation" } },
+              );
+            throw error;
+          });
+        if (pendingLocation) destination = pendingLocation;
+      } while (pendingLocation);
+      loading = false;
       const settled = await page
         .waitForFunction(
           () => {
@@ -176,12 +267,18 @@ export const createPlaywrightWebRenderer = (
         window.scrollTo(0, 0);
       });
       signal.throwIfAborted();
+      if (navigationFailure) throw navigationFailure;
       const html = await page.content();
       if (html.length > 5_000_000)
         throw new WebReadError(
           "too_large",
           "Rendered page exceeded the content limit.",
         );
+      checkWebResult(
+        url,
+        { url: page.url(), redirects },
+        allowedRedirectOrigins,
+      );
       return {
         html,
         resourceFailures,
@@ -189,8 +286,10 @@ export const createPlaywrightWebRenderer = (
         settled,
         text: await page.locator("body").innerText(),
         url: page.url(),
-        status: response?.status() ?? 200,
+        status: lastStatus,
       };
+    } catch (error) {
+      throw navigationFailure ?? error;
     } finally {
       signal.removeEventListener("abort", abort);
       await context.close().catch(() => {});

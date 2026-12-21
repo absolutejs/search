@@ -1,4 +1,5 @@
 import {
+  createRedirectPolicy,
   isPublicNetworkAddress,
   networkAddressBlockReason,
   pinnedPublicRequest,
@@ -18,6 +19,7 @@ export type WebReadFailureDetails = {
   limitBytes?: number;
 };
 const blockReasons = new Set([
+  "redirect_policy",
   "unsupported_protocol",
   "url_credentials",
   "nonstandard_port",
@@ -262,6 +264,7 @@ export type WebFetchResult = {
 };
 export type WebFetchOptions = {
   signal?: AbortSignal;
+  allowedRedirectOrigins?: readonly string[];
   redirect?: "follow" | "manual";
   maxBytes?: number;
   maxHeaderBytes?: number;
@@ -299,6 +302,46 @@ export const validatePublicWebUrl = (raw: string, redirectHop = 0) => {
   }
   return url;
 };
+/** Keep origin and method decisions shared with agent fetch. Never trust a
+ * Location, custom renderer or injected reader to authorize its own hop. */
+export function webRedirectGuard(origins: readonly string[] = []) {
+  let plan: ReturnType<typeof createRedirectPolicy>;
+  try {
+    plan = createRedirectPolicy(origins);
+  } catch {
+    throw blockedUrl("redirect_policy", "url");
+  }
+  return (
+    from: string,
+    target: string,
+    method = "GET",
+    status = 302,
+    hop = 0,
+  ) => {
+    const source = validatePublicWebUrl(from);
+    if (!URL.canParse(target, source))
+      throw blockedUrl("redirect_policy", "url", hop);
+    const next = validatePublicWebUrl(new URL(target, source).href, hop);
+    const decision = plan(source, next, method, status);
+    if (!decision) throw blockedUrl("redirect_policy", "url", hop);
+    return { ...decision, next };
+  };
+}
+
+export function checkWebResult(
+  start: string,
+  result: { url: string; redirects?: WebRedirect[] },
+  origins?: readonly string[],
+) {
+  const guard = webRedirectGuard(origins);
+  let current = start;
+  for (const step of result.redirects ?? []) {
+    guard(current, step.from);
+    current = guard(step.from, step.to, "GET", step.status).next.href;
+  }
+  guard(current, result.url);
+}
+
 /** Pin the validated DNS answer into the connection, including every redirect. */
 export const fetchPublicWebResource = async (
   raw: string,
@@ -308,7 +351,9 @@ export const fetchPublicWebResource = async (
   const maxBytes = options.maxBytes ?? 5_000_000;
   let url = validatePublicWebUrl(raw);
   const redirects: WebRedirect[] = [];
-  let method = options.method ?? "GET";
+  const guard = webRedirectGuard(options.allowedRedirectOrigins);
+  let headers = new Headers(options.headers);
+  let method = (options.method ?? "GET").toUpperCase();
   let body = options.body;
   for (let hop = 0; hop <= 5; hop++) {
     signal.throwIfAborted();
@@ -333,7 +378,7 @@ export const fetchPublicWebResource = async (
           "user-agent": "AbsoluteJSReader/1.0",
           accept: "*/*",
           "accept-encoding": "identity",
-          ...options.headers,
+          ...Object.fromEntries(headers),
           host: url.host,
         },
       }),
@@ -385,10 +430,14 @@ export const fetchPublicWebResource = async (
       [301, 302, 303, 307, 308].includes(response.status) &&
       response.headers.location
     ) {
-      const next = validatePublicWebUrl(
-        new URL(response.headers.location, url).href,
+      const plan = guard(
+        url.href,
+        response.headers.location,
+        method,
+        response.status,
         hop + 1,
       );
+      const { next } = plan;
       redirects.push({
         from: url.href,
         to: next.href,
@@ -396,13 +445,17 @@ export const fetchPublicWebResource = async (
         status: response.status,
       });
       url = next;
-      if (
-        response.status === 303 ||
-        ([301, 302].includes(response.status) && method === "POST")
-      ) {
-        method = "GET";
-        body = undefined;
-      }
+      method = plan.method;
+      body = undefined;
+      if (plan.crossed) headers = new Headers();
+      else if (plan.dropBodyHeaders)
+        for (const key of [
+          "content-type",
+          "content-encoding",
+          "content-language",
+          "content-location",
+        ])
+          headers.delete(key);
       continue;
     }
     return { ...response, redirects };

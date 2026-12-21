@@ -68,14 +68,15 @@ test("website research follows customer/service links, cites each page, reads ca
 });
 test("large navigation does not hide an empty JavaScript app and redirect types remain factual", async () => {
   const result = await readWebpage({
-    url: "https://example.com/",
+    url: "https://old.example/",
+    allowedRedirectOrigins: ["https://example.com"],
     fetchResource: async (url) => ({
       ...response(
-        url,
+        "https://example.com/",
         `<nav>${body}</nav><main>Loading...</main><script src='/app.js'></script>`,
       ),
       redirects: [
-        { from: "https://old.example/", to: url, kind: "http", status: 302 },
+        { from: url, to: "https://example.com/", kind: "http", status: 302 },
       ],
     }),
     render: async () => ({

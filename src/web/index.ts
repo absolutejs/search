@@ -10,6 +10,8 @@ import type { WebRobotsPolicy } from "./robots";
 export type { WebEvidence, WebLink, WebImage, WebMedia } from "./evidence";
 export type { WebRedirect } from "./transport";
 import {
+  checkWebResult,
+  webRedirectGuard,
   fetchPublicWebResource,
   validatePublicWebUrl,
   WebReadError,
@@ -63,7 +65,7 @@ export type WebReadResult = {
 };
 export type WebRenderer = (
   url: string,
-  options: { signal: AbortSignal },
+  options: { signal: AbortSignal; allowedRedirectOrigins?: readonly string[] },
 ) => Promise<{
   html: string;
   text?: string;
@@ -83,6 +85,7 @@ export type WebDocumentReader = (input: {
 }) => Promise<{ text: string; title?: string | null }>;
 export type ReadWebpageOptions = {
   url: string;
+  allowedRedirectOrigins?: readonly string[];
   readDocument?: WebDocumentReader;
   render?: WebRenderer;
   signal?: AbortSignal;
@@ -110,19 +113,27 @@ const codeFor = (error: unknown) =>
 const cleanHtml = websiteHtmlText;
 const titleOf = (html: string) => {
   const title = /<title\b[^>]*>([\s\S]*?)<\/title>/iu.exec(html)?.[1];
-  return title ? websiteHtmlText(`<html><body>${title}</body></html>`).replace(/\s+/gu, " ").trim() || null : null;
+  return title
+    ? websiteHtmlText(`<html><body>${title}</body></html>`)
+        .replace(/\s+/gu, " ")
+        .trim() || null
+    : null;
 };
 const PAGE_BYTES = 5_000_000;
 const PDF_BYTES = 20_000_000;
 const pdfPath = (url: string) => /\.pdf$/iu.test(new URL(url).pathname);
 const pdfSignature = (body: Uint8Array) =>
-  body[0] === 0x25 && body[1] === 0x50 && body[2] === 0x44 &&
-  body[3] === 0x46 && body[4] === 0x2d;
+  body[0] === 0x25 &&
+  body[1] === 0x50 &&
+  body[2] === 0x44 &&
+  body[3] === 0x46 &&
+  body[4] === 0x2d;
 const pdfResponse = (response: WebFetchResult) =>
   response.status === 200 &&
   /^(?:application\/(?:pdf|octet-stream))?$/iu.test(
     response.headers["content-type"]?.split(";")[0]?.trim() ?? "",
-  ) && pdfSignature(response.body);
+  ) &&
+  pdfSignature(response.body);
 const isPlainText = (mime: string) =>
   mime === "" ||
   /^text\/|\/(?:json|xml|csv|markdown)\b|\+(?:json|xml)\b/iu.test(mime);
@@ -141,6 +152,9 @@ const isChallenge = (text: string) =>
 export const readWebpage = async (
   options: ReadWebpageOptions,
 ): Promise<WebReadResult> => {
+  const allowedRedirectOrigins = Array.isArray(options.allowedRedirectOrigins)
+    ? [...options.allowedRedirectOrigins]
+    : options.allowedRedirectOrigins;
   const attempts: WebReadAttempt[] = [];
   const redirects: WebRedirect[] = [];
   const limitations = [
@@ -184,6 +198,7 @@ export const readWebpage = async (
     options.robots ? !(await options.robots.allows(url, signal)) : false;
   try {
     validatePublicWebUrl(options.url);
+    webRedirectGuard(allowedRedirectOrigins);
     if (await refused(options.url)) {
       attempts.push({ method: "http", status: "robots_disallowed" });
       return result("error", ROBOTS_REFUSAL);
@@ -192,12 +207,14 @@ export const readWebpage = async (
     try {
       // Only a document-capable reader requesting a PDF gets a larger
       // transport budget. Validate the returned bytes before any decoding.
-      const maxBytes = options.readDocument && pdfPath(options.url) ? PDF_BYTES : PAGE_BYTES;
+      const maxBytes =
+        options.readDocument && pdfPath(options.url) ? PDF_BYTES : PAGE_BYTES;
       response = await (options.fetchResource ?? fetchPublicWebResource)(
         options.url,
         {
           signal,
           maxBytes,
+          allowedRedirectOrigins,
           ...(options.robots
             ? { headers: { "user-agent": options.robots.userAgent } }
             : {}),
@@ -206,10 +223,18 @@ export const readWebpage = async (
       signal.throwIfAborted();
       const allowed = pdfResponse(response) ? maxBytes : PAGE_BYTES;
       if (response.body.byteLength > allowed)
-        throw new WebReadError("response_body_too_large", "Website response exceeded the safe read limit.", {
-          attempts: [],
-          failure: { stage: "request", limitBytes: allowed, transportCode: "ERR_RESPONSE_BODY_TOO_LARGE" },
-        });
+        throw new WebReadError(
+          "response_body_too_large",
+          "Website response exceeded the safe read limit.",
+          {
+            attempts: [],
+            failure: {
+              stage: "request",
+              limitBytes: allowed,
+              transportCode: "ERR_RESPONSE_BODY_TOO_LARGE",
+            },
+          },
+        );
     } catch (error) {
       if (isWebReadError(error))
         failure = webReadFailureDetails(error.diagnostics?.failure);
@@ -237,6 +262,7 @@ export const readWebpage = async (
     }
     let needsBrowser = options.mode === "browser" || !response;
     if (response) {
+      checkWebResult(options.url, response, allowedRedirectOrigins);
       finalUrl = response.url;
       redirects.push(...(response.redirects ?? []));
       if (finalUrl !== options.url && (await refused(finalUrl))) {
@@ -306,7 +332,11 @@ export const readWebpage = async (
           attempts.push({ method: "browser", status: "robots_disallowed" });
           return result("error", ROBOTS_REFUSAL);
         }
-        const rendered = await options.render(finalUrl, { signal });
+        const rendered = await options.render(finalUrl, {
+          signal,
+          allowedRedirectOrigins,
+        });
+        checkWebResult(finalUrl, rendered, allowedRedirectOrigins);
         finalUrl = rendered.url;
         validatePublicWebUrl(finalUrl);
         // A page that navigated itself somewhere the rules refuse is not kept.

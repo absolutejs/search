@@ -1,3 +1,4 @@
+import { checkWebResult } from "./transport";
 import { fetchPublicWebResource } from "./transport";
 
 /*
@@ -22,7 +23,10 @@ export const robotsProductToken = (userAgent: string) =>
   (/^[A-Za-z_-]+/u.exec(userAgent.trim())?.[0] ?? "").toLowerCase();
 
 /** The rules in a robots.txt that apply to one product token. */
-export const parseRobots = (text: string, productToken: string): RobotsRules => {
+export const parseRobots = (
+  text: string,
+  productToken: string,
+): RobotsRules => {
   const token = productToken.toLowerCase();
   const groups: { agents: string[]; rules: Rule[] }[] = [];
   const sitemaps: string[] = [];
@@ -116,6 +120,7 @@ const DISALLOW_ALL: RobotsRules = {
 export const createRobotsPolicy = (options: {
   userAgent: string;
   cacheMs?: number;
+  allowedRedirectOrigins?: readonly string[];
   fetchResource?: typeof fetchPublicWebResource;
   now?: () => number;
 }): WebRobotsPolicy => {
@@ -123,14 +128,23 @@ export const createRobotsPolicy = (options: {
   const now = options.now ?? Date.now;
   const cacheMs = Math.min(options.cacheMs ?? MAX_CACHE_MS, MAX_CACHE_MS);
   const token = robotsProductToken(options.userAgent);
-  const cache = new Map<string, { expires: number; rules: Promise<RobotsRules> }>();
+  const cache = new Map<
+    string,
+    { expires: number; rules: Promise<RobotsRules> }
+  >();
   const load = async (origin: string, signal?: AbortSignal) => {
     try {
       const response = await fetchResource(`${origin}/robots.txt`, {
+        allowedRedirectOrigins: options.allowedRedirectOrigins,
         headers: { "user-agent": options.userAgent },
         maxBytes: MAX_ROBOTS_BYTES,
         signal: signal ?? AbortSignal.timeout(15_000),
       });
+      checkWebResult(
+        `${origin}/robots.txt`,
+        response,
+        options.allowedRedirectOrigins,
+      );
       if (response.status >= 200 && response.status < 300)
         return parseRobots(new TextDecoder().decode(response.body), token);
       if (response.status >= 400 && response.status < 500) return ALLOW_ALL;
@@ -156,7 +170,8 @@ export const createRobotsPolicy = (options: {
   };
 
   return {
-    allows: async (url, signal) => robotsAllows(await rulesFor(url, signal), url),
+    allows: async (url, signal) =>
+      robotsAllows(await rulesFor(url, signal), url),
     sitemaps: async (url, signal) => (await rulesFor(url, signal)).sitemaps,
     userAgent: options.userAgent,
   };

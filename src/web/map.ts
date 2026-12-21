@@ -1,3 +1,4 @@
+import { checkWebResult } from "./transport";
 import { readWebpage, type ReadWebpageOptions } from "./index";
 import type { WebRobotsPolicy } from "./robots";
 import { fetchPublicWebResource } from "./transport";
@@ -7,6 +8,7 @@ export type MapWebsiteOptions = {
   /** Most page URLs to return. Defaults to 500, at most 5000. */
   maxUrls?: number;
   signal?: AbortSignal;
+  allowedRedirectOrigins?: readonly string[];
   fetchResource?: typeof fetchPublicWebResource;
   /** Used only for the home-page fallback when a site has no sitemap. */
   render?: ReadWebpageOptions["render"];
@@ -56,11 +58,13 @@ export const mapWebsite = async (
   const text = async (url: string) => {
     try {
       const response = await fetchResource(url, {
+        allowedRedirectOrigins: options.allowedRedirectOrigins,
         signal,
         ...(options.robots
           ? { headers: { "user-agent": options.robots.userAgent } }
           : {}),
       });
+      checkWebResult(url, response, options.allowedRedirectOrigins);
       return response.status >= 200 && response.status < 300
         ? new TextDecoder().decode(response.body)
         : null;
@@ -114,6 +118,7 @@ export const mapWebsite = async (
       urls: [...urls],
     };
   const home = await readWebpage({
+    allowedRedirectOrigins: options.allowedRedirectOrigins,
     fetchResource,
     render: options.render,
     robots: options.robots,

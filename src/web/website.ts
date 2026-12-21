@@ -1,3 +1,4 @@
+import { checkWebResult, webRedirectGuard } from "./transport";
 import {
   readWebpage,
   type ReadWebpageOptions,
@@ -94,6 +95,7 @@ export const readWebsite = async (
   for (const url of tracks) {
     if (signal.aborted) break;
     try {
+      webRedirectGuard(options.allowedRedirectOrigins)(first.finalUrl, url);
       if (options.robots && !(await options.robots.allows(url, signal)))
         throw new Error("Disallowed by robots.txt");
       const response = await (options.fetchResource ?? fetchPublicWebResource)(
@@ -101,11 +103,13 @@ export const readWebsite = async (
         {
           signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
           maxBytes: 250000,
+          allowedRedirectOrigins: options.allowedRedirectOrigins,
           ...(options.robots
             ? { headers: { "user-agent": options.robots.userAgent } }
             : {}),
         },
       );
+      checkWebResult(url, response, options.allowedRedirectOrigins);
       if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
       const text = new TextDecoder()
         .decode(response.body)
@@ -169,8 +173,12 @@ export const readWebsite = async (
         text,
         fullText,
         originalChars: fullText.length,
-        sourceTruncated: page.status !== "ok" || (page.fullText === undefined && page.truncated),
-        truncated: (page.fullText === undefined && page.truncated) || text.length < fullText.length,
+        sourceTruncated:
+          page.status !== "ok" ||
+          (page.fullText === undefined && page.truncated),
+        truncated:
+          (page.fullText === undefined && page.truncated) ||
+          text.length < fullText.length,
       },
     ];
   });
@@ -219,7 +227,11 @@ export const readWebsite = async (
           ? "page_limit"
           : "links_exhausted",
       incompleteReads: pages
-        .filter((page) => page.status !== "ok" || (page.fullText === undefined && page.truncated))
+        .filter(
+          (page) =>
+            page.status !== "ok" ||
+            (page.fullText === undefined && page.truncated),
+        )
         .map((page) => ({
           url: page.finalUrl,
           status: page.status,

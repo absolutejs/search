@@ -5,7 +5,7 @@
     "": {
       "name": "@absolutejs/search",
       "dependencies": {
-        "@absolutejs/egress": "^0.3.5",
+        "@absolutejs/egress": "^0.4.0",
         "@absolutejs/manifest": "^0.10.0",
         "linkedom": "0.18.13",
         "typebox": "^1.4.8",
@@ -27,7 +27,7 @@
   "packages": {
     "@absolutejs/changelog": ["@absolutejs/changelog@0.9.1", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-IwTgqv/kf8jIdOQnQJaBvdo0a+fBy8jxdKf5dVXwXcEKxtIO7DH5Nssg1hR0alOBksw4vxn8WlLTa4qpvg7UaA=="],
 
-    "@absolutejs/egress": ["@absolutejs/egress@0.3.5", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-W9ou7BmVJrulBJYNiZlrKEcnykhDFY73O5u43aMVJURkSX3t8Na48vzKeDbJVO0NQQ8k/ePWXJto4z0MYY27dw=="],
+    "@absolutejs/egress": ["@absolutejs/egress@0.4.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-UR06lksyZ+PRSyix3OKnS32kUUvFmtb3mjJebqSOghH5A5xTBq2M1zJLhI6CnQcRSLIs3dxFbhCmeDsSAQSnvw=="],
 
     "@absolutejs/manifest": ["@absolutejs/manifest@0.10.0", "", { "peerDependencies": { "typebox": ">=1.3.0 <2" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-aBzi7PPFfEl51DdJfB2XXT5KHBiLlB0KeNHsU68XnfeqZmjOtFdxlcxYjbGep94sDTCgAbapNLCT+D4azDL5Eg=="],
 

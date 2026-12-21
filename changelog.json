@@ -5,6 +5,35 @@
 		{
 			"changes": [
 				{
+					"detail": "Apply Egress 0.4 redirect decisions to HTTP and browser reads, validate reported destinations and handle empty HTML safely.",
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Set allowedRedirectOrigins from trusted host configuration for each permitted HTTPS destination, including browser assets and isolated reader services.",
+						"manual": true
+					},
+					"summary": "Require explicit HTTPS origins for public web redirects",
+					"symbols": [
+						"WebFetchOptions",
+						"ReadWebpageOptions",
+						"WebRenderer",
+						"MapWebsiteOptions",
+						"createWebsiteReaderClient",
+						"createRobotsPolicy",
+						"createWebpageReaderClient",
+						"fetchPublicWebResource",
+						"readWebpage",
+						"readWebsite",
+						"createPlaywrightWebRenderer",
+						"mapWebsite"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.6.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Read PDFs up to 20 MB on PDF paths with a document loader after checking the file signature and response type, while keeping the 5 MB page limit",
 					"symbols": [

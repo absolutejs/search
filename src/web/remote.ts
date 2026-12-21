@@ -1,4 +1,11 @@
-import { WebReadError, webReadDiagnostics } from "./transport";
+import {
+  checkWebResult,
+  webRedirectGuard,
+  isWebReadError,
+  WebReadError,
+  webReadDiagnostics,
+  type WebRedirect,
+} from "./transport";
 import type { ReadWebpageOptions, WebReadResult } from "./index";
 /** Typed boundary for a host-managed isolated website reader. The service URL is
  * trusted host configuration; public destination validation stays in the reader. */
@@ -53,6 +60,7 @@ export const parseWebsiteServiceResult = (
 export const createWebsiteReaderClient =
   (options: {
     endpoint: string;
+    allowedRedirectOrigins?: readonly string[];
     fetch?: typeof fetch;
     timeoutMs?: number;
     fallbackReserveMs?: number;
@@ -61,6 +69,7 @@ export const createWebsiteReaderClient =
     fallback?: (input: {
       url: string;
       maxPages: number;
+      allowedRedirectOrigins?: readonly string[];
       mode: "auto" | "browser";
       signal: AbortSignal;
     }) => Promise<WebsiteServiceResult>;
@@ -80,7 +89,25 @@ export const createWebsiteReaderClient =
       AbortSignal.timeout(timeoutMs),
     ]);
     signal.throwIfAborted();
+    const origins = options.allowedRedirectOrigins;
+    const guard = webRedirectGuard(origins);
+    const verify = (result: WebsiteServiceResult) => {
+      if (result.status !== "error") {
+        for (const source of result.sources ?? []) guard(input.url, source.url);
+        if (typeof result.finalUrl === "string")
+          checkWebResult(
+            input.url,
+            {
+              url: result.finalUrl,
+              redirects: result.redirects as WebRedirect[] | undefined,
+            },
+            origins,
+          );
+      }
+      return result;
+    };
     const request = {
+      ...(origins?.length ? { allowedRedirectOrigins: origins } : {}),
       url: input.url,
       maxPages: input.maxPages ?? 8,
       mode: input.mode ?? ("auto" as const),
@@ -94,6 +121,7 @@ export const createWebsiteReaderClient =
     try {
       const response = await (options.fetch ?? fetch)(options.endpoint, {
         method: "POST",
+        redirect: "manual",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(request),
         signal: AbortSignal.any([
@@ -101,6 +129,14 @@ export const createWebsiteReaderClient =
           AbortSignal.timeout(timeoutMs - reserveMs),
         ]),
       });
+      if (
+        response.redirected ||
+        (response.status >= 300 && response.status < 400)
+      )
+        throw new WebReadError(
+          "blocked_url",
+          "Reader service redirects are disabled.",
+        );
       if (response.status === 503)
         return {
           status: "error" as const,
@@ -145,8 +181,9 @@ export const createWebsiteReaderClient =
         throw new Error(`Website reader returned ${response.status}`);
       const result = parseWebsiteServiceResult(await response.json());
       signal.throwIfAborted();
-      return result;
+      return verify(result);
     } catch (error) {
+      if (isWebReadError(error) && error.code === "blocked_url") throw error;
       signal.throwIfAborted();
       if (!options.fallback)
         return {
@@ -163,7 +200,7 @@ export const createWebsiteReaderClient =
       );
       signal.throwIfAborted();
       return {
-        ...result,
+        ...verify(result),
         limitations: [
           ...(result.limitations ?? []),
           "Browser service unavailable; static fallback may omit JavaScript-only evidence.",
@@ -184,6 +221,19 @@ export const createWebpageReaderClient = (
       mode: input.mode,
       signal: input.signal,
     });
+    if (
+      input.allowedRedirectOrigins &&
+      result.status !== "error" &&
+      typeof result.finalUrl === "string"
+    )
+      checkWebResult(
+        input.url,
+        {
+          url: result.finalUrl,
+          redirects: result.redirects as WebRedirect[] | undefined,
+        },
+        input.allowedRedirectOrigins,
+      );
     if (result.status === "error") {
       const error = result.error as
         | { code?: string; message?: string }
