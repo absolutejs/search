@@ -1,4 +1,10 @@
 import {
+  recordSearchFailure,
+  recordSearchProblem,
+  recordSearchSuccess,
+  watchSearch,
+} from "../healthLog";
+import {
   checkWebResult,
   webRedirectGuard,
   isWebReadError,
@@ -137,7 +143,8 @@ export const createWebsiteReaderClient =
           "blocked_url",
           "Reader service redirects are disabled.",
         );
-      if (response.status === 503)
+      if (response.status === 503) {
+        recordSearchProblem("reader", "service", "busy");
         return {
           status: "error" as const,
           text: "",
@@ -148,6 +155,7 @@ export const createWebsiteReaderClient =
             retryAfterSeconds: 2,
           },
         };
+      }
       if (response.status === 502 && !options.fallback) {
         const value: unknown = await response.json().catch(() => null);
         if (value && typeof value === "object") {
@@ -165,7 +173,12 @@ export const createWebsiteReaderClient =
               "renderer_disconnected",
               "reader_failed",
             ].includes(code)
-          )
+          ) {
+            recordSearchProblem(
+              "reader",
+              "service",
+              code === "reader_deadline" ? "timeout" : "error",
+            );
             return {
               status: "error" as const,
               text: "",
@@ -175,17 +188,21 @@ export const createWebsiteReaderClient =
                 message: `Isolated website reader failed (${code}).`,
               },
             };
+          }
         }
       }
       if (!response.ok)
         throw new Error(`Website reader returned ${response.status}`);
       const result = parseWebsiteServiceResult(await response.json());
       signal.throwIfAborted();
+      recordSearchSuccess("reader", "service");
       return verify(result);
     } catch (error) {
       if (isWebReadError(error) && error.code === "blocked_url") throw error;
       signal.throwIfAborted();
-      if (!options.fallback)
+      recordSearchFailure("reader", "service", error);
+      const { fallback } = options;
+      if (!fallback)
         return {
           status: "error" as const,
           text: "",
@@ -196,7 +213,9 @@ export const createWebsiteReaderClient =
           },
         };
       const result = parseWebsiteServiceResult(
-        await options.fallback({ ...request, signal }),
+        await watchSearch("reader", "fallback", () =>
+          fallback({ ...request, signal }),
+        ),
       );
       signal.throwIfAborted();
       return {
@@ -236,8 +255,7 @@ export const createWebpageReaderClient = (
       );
     if (result.status === "error") {
       const error = result.error as
-        | { code?: string; message?: string }
-        | undefined;
+        { code?: string; message?: string } | undefined;
       throw new WebReadError(
         error?.code ?? "reader_unavailable",
         error?.message ?? "Isolated page read failed",
@@ -254,8 +272,7 @@ export const createWebpageReaderClient = (
         }>
       | undefined;
     const sources = result.sources as
-      | Array<{ id: string; url: string }>
-      | undefined;
+      Array<{ id: string; url: string }> | undefined;
     const source = sources?.length === 1 ? sources[0] : undefined;
     const document = documents?.length === 1 ? documents[0] : undefined;
     if (

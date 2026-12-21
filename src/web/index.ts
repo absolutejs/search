@@ -1,3 +1,4 @@
+import { recordSearchPageRead } from "../healthLog";
 import {
   extractWebEvidence,
   hasIncompleteAppContent,
@@ -150,6 +151,24 @@ const isChallenge = (text: string) =>
   );
 /** Read prepared evidence, escalating thin HTML shells to a host-supplied browser. */
 export const readWebpage = async (
+  options: ReadWebpageOptions,
+): Promise<WebReadResult> => {
+  const read = await readOnce(options);
+  // A read the caller cancelled says nothing about the site or this app; one
+  // whose deadline ran out does.
+  const reason: unknown = options.signal?.reason;
+  const cancelled =
+    options.signal?.aborted === true &&
+    !(reason instanceof Error && reason.name === "TimeoutError");
+  if (!cancelled)
+    recordSearchPageRead(options.url, {
+      ok: read.status === "ok" || read.status === "partial",
+      ...(read.error && { code: read.error.code }),
+    });
+  return read;
+};
+
+const readOnce = async (
   options: ReadWebpageOptions,
 ): Promise<WebReadResult> => {
   const allowedRedirectOrigins = Array.isArray(options.allowedRedirectOrigins)

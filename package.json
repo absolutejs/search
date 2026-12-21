@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/search",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "description": "Provider-neutral web search and safe web reading: search adapters, grounded evidence, page and site readers",
   "license": "BUSL-1.1",
@@ -30,6 +30,10 @@
       "types": "./dist/brave.d.ts",
       "default": "./dist/brave.js"
     },
+    "./health": {
+      "types": "./dist/health.d.ts",
+      "default": "./dist/health.js"
+    },
     "./web": {
       "types": "./dist/web/index.d.ts",
       "default": "./dist/web/index.js"
@@ -45,17 +49,18 @@
     "./manifest.json": "./dist/manifest.json"
   },
   "scripts": {
-    "build": "bun build src/index.ts src/brave.ts src/manifest.ts src/web/index.ts src/web/playwright.ts --outdir dist --root src --target bun --external typebox --external typebox/value --external linkedom --external @absolutejs/egress --external playwright-core && tsc --emitDeclarationOnly && absolute-manifest emit",
+    "build": "bun build src/index.ts src/brave.ts src/health.ts src/manifest.ts src/web/index.ts src/web/playwright.ts --outdir dist --root src --target bun --external typebox --external typebox/value --external linkedom --external @absolutejs/egress --external playwright-core --external @absolutejs/health && tsc --emitDeclarationOnly && absolute-manifest emit",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "check:package": "absolute-changelog check",
     "prepublishOnly": "bun run check:package"
   },
   "devDependencies": {
+    "@absolutejs/changelog": "^0.10.6",
+    "@absolutejs/health": "0.7.0",
     "@types/bun": "^1.3.11",
-    "typescript": "5.9.3",
-    "@absolutejs/changelog": "^0.9.1",
-    "playwright-core": "1.60.0"
+    "playwright-core": "1.60.0",
+    "typescript": "5.9.3"
   },
   "dependencies": {
     "@absolutejs/egress": "^0.4.0",
@@ -67,9 +72,13 @@
     "manifestContract": 2
   },
   "peerDependencies": {
+    "@absolutejs/health": ">=0.6.0 <0.8.0",
     "playwright-core": "^1.60.0"
   },
   "peerDependenciesMeta": {
+    "@absolutejs/health": {
+      "optional": true
+    },
     "playwright-core": {
       "optional": true
     }

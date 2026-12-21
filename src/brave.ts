@@ -1,4 +1,11 @@
 import {
+  recordSearchProblem,
+  recordSearchQuota,
+  recordSearchSuccess,
+  watchSearch,
+  type SearchFailureKind,
+} from "./healthLog";
+import {
   assertSearchCapabilities,
   type SearchCapabilities,
 } from "./capabilities";
@@ -41,6 +48,38 @@ const numberIn = (
     );
   return n;
 };
+const recordBraveAttempt = (
+  mode: string,
+  attempt: SearchAttempt,
+  limitations: readonly string[],
+) => {
+  const key = `brave ${mode}`;
+  if (attempt.status === "cancelled") return;
+  if (["ok", "empty", "partial"].includes(attempt.status)) {
+    recordSearchSuccess("provider", key);
+    return;
+  }
+  const status = attempt.httpStatus;
+  const last = limitations.at(-1) ?? "";
+  const kind: SearchFailureKind =
+    attempt.status === "quota_exceeded"
+      ? "quota"
+      : attempt.status === "unavailable"
+        ? "credentials"
+        : attempt.status === "rate_limited"
+          ? "busy"
+          : status !== undefined && status >= 500
+            ? "down"
+            : status !== undefined && status >= 400
+              ? "rejected"
+              : status !== undefined
+                ? "invalid"
+                : /timed? ?out|TimeoutError/iu.test(last)
+                  ? "timeout"
+                  : "down";
+  recordSearchProblem("provider", key, kind);
+};
+
 export type BraveOptions = {
   apiKey: string;
   fetch?: typeof fetch;
@@ -88,12 +127,17 @@ export const createBraveSearch = (options: BraveOptions): SearchProvider => {
         attempts: [attempt],
         limitations: [],
       };
-      if (!options.apiKey)
+      if (!options.apiKey) {
+        recordSearchProblem("provider", `brave ${mode}`, "credentials");
         return unavailableSearch(
           "brave",
           request.query,
           "Search credentials are unavailable",
         );
+      }
+      // Caller mistakes (a filter Brave lacks, a query too long) are not the
+      // provider failing.
+      let sent = false;
       let response: Response | undefined;
       try {
         request.signal?.throwIfAborted();
@@ -152,6 +196,7 @@ export const createBraveSearch = (options: BraveOptions): SearchProvider => {
           AbortSignal.timeout(options.timeoutMs ?? 30000),
         ]);
         attempt.billing = "unknown";
+        sent = true;
         response = await (options.fetch ?? fetch)(url, {
           headers,
           signal,
@@ -185,10 +230,13 @@ export const createBraveSearch = (options: BraveOptions): SearchProvider => {
                 : "error";
           const error: unknown = await response.json().catch(() => null);
           if (record(error) && record(error.error)) {
-            const sanitize = (value: unknown) => text(value)
-              ?.split(options.apiKey).join("[redacted]")
-              .replace(/Bearer\s+\S+/giu, "Bearer [redacted]")
-              .replace(/[\r\n]+/gu, " ").slice(0, 500);
+            const sanitize = (value: unknown) =>
+              text(value)
+                ?.split(options.apiKey)
+                .join("[redacted]")
+                .replace(/Bearer\s+\S+/giu, "Bearer [redacted]")
+                .replace(/[\r\n]+/gu, " ")
+                .slice(0, 500);
             attempt.errorCode = sanitize(error.error.code);
             attempt.errorMessage = sanitize(error.error.detail);
             attempt.providerRequestId ??= sanitize(error.error.id);
@@ -291,7 +339,11 @@ export const createBraveSearch = (options: BraveOptions): SearchProvider => {
       } finally {
         attempt.status = result.status;
         attempt.durationMs = Math.max(0, now() - started);
-        await options.observe?.({ ...attempt });
+        if (sent) recordBraveAttempt(mode, attempt, result.limitations);
+        recordSearchQuota("brave", attempt.quota);
+        const { observe } = options;
+        if (observe)
+          await watchSearch("hooks", "observe", () => observe({ ...attempt }));
       }
       return result;
     },
