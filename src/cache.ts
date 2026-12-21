@@ -1,3 +1,4 @@
+import { recordSearchFailure, recordSearchSuccess } from "./healthLog";
 import {
   searchCompleted,
   type SearchProvider,
@@ -31,6 +32,20 @@ export const searchCacheKey = (
     params,
   });
 };
+const storeCall = async <Result>(
+  operation: "get" | "set",
+  run: () => Promise<Result> | undefined,
+) => {
+  try {
+    const result = await run();
+    recordSearchSuccess("cache", operation);
+    return result;
+  } catch (error) {
+    recordSearchFailure("cache", operation, error);
+    return undefined;
+  }
+};
+
 export const withSearchCache = (
   provider: SearchProvider,
   options: {
@@ -60,7 +75,12 @@ export const withSearchCache = (
     search: async (request) => {
       request.signal?.throwIfAborted();
       const key = searchCacheKey(provider, request, options.scope);
-      const entry = cache.get(key) ?? (await options.store?.get(key));
+      // A store that fails is a miss, not a failed search.
+      const entry =
+        cache.get(key) ??
+        (options.store
+          ? await storeCall("get", () => options.store?.get(key))
+          : undefined);
       if (entry && now() < entry.expiresAt) return deliver(entry.result);
       cache.delete(key);
       // Cancellation ownership remains with the caller: only uncancellable calls coalesce.
@@ -81,7 +101,8 @@ export const withSearchCache = (
             while (cache.size >= capacity)
               cache.delete(cache.keys().next().value!);
             cache.set(key, entry);
-            await options.store?.set(key, entry);
+            if (options.store)
+              await storeCall("set", () => options.store?.set(key, entry));
           }
         }
         return result;

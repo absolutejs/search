@@ -1,3 +1,8 @@
+import {
+  recordSearchFailure,
+  recordSearchProblem,
+  recordSearchSuccess,
+} from "../healthLog";
 import { chromium, type Browser } from "playwright-core";
 import {
   webRedirectGuard,
@@ -37,7 +42,11 @@ export const createPlaywrightWebRenderer = (
     });
     try {
       browser = await launching;
+      recordSearchSuccess("renderer", "launch");
       return browser;
+    } catch (error) {
+      recordSearchFailure("renderer", "launch", error);
+      throw error;
     } finally {
       launching = undefined;
     }
@@ -297,7 +306,9 @@ export const createPlaywrightWebRenderer = (
   };
   const render: WebRenderer = async (url, options) => {
     try {
-      return await renderOnce(url, options);
+      const rendered = await renderOnce(url, options);
+      recordSearchSuccess("renderer", "render");
+      return rendered;
     } catch (error) {
       const safeFailure = (failure: unknown) => {
         if (isWebReadError(failure)) return failure;
@@ -317,10 +328,22 @@ export const createPlaywrightWebRenderer = (
       };
       if (options.signal.aborted || browser?.isConnected())
         throw safeFailure(error);
+      // The browser went away under this render: recorded even when the one
+      // retry below works, since every render in flight lost its page.
+      recordSearchProblem("renderer", "browser", "down");
       // A crashed worker may be replaced once; the same total deadline still applies.
-      return renderOnce(url, options).catch((failure) => {
-        throw safeFailure(failure);
-      });
+      return renderOnce(url, options).then(
+        (rendered) => {
+          recordSearchSuccess("renderer", "render");
+          return rendered;
+        },
+        (failure) => {
+          const safe = safeFailure(failure);
+          if (!options.signal.aborted)
+            recordSearchProblem("renderer", "render", "down");
+          throw safe;
+        },
+      );
     }
   };
   return {

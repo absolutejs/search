@@ -1,3 +1,4 @@
+import { recordSearchFailure, recordSearchSuccess } from "../healthLog";
 import { checkWebResult } from "./transport";
 import { fetchPublicWebResource } from "./transport";
 
@@ -145,6 +146,7 @@ export const createRobotsPolicy = (options: {
         response,
         options.allowedRedirectOrigins,
       );
+      recordSearchSuccess("robots", "fetch");
       if (response.status >= 200 && response.status < 300)
         return parseRobots(new TextDecoder().decode(response.body), token);
       if (response.status >= 400 && response.status < 500) return ALLOW_ALL;
@@ -152,6 +154,8 @@ export const createRobotsPolicy = (options: {
       return DISALLOW_ALL;
     } catch (error) {
       if (signal?.aborted) throw error;
+      // Every page of the site is refused until the rules can be fetched.
+      recordSearchFailure("robots", "fetch", error);
 
       return DISALLOW_ALL;
     }

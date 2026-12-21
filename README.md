@@ -86,6 +86,32 @@ const page = await readWebpage({ url: "https://example.com/a", render, robots })
 - `readWebsite` follows only allowed links, and `mapWebsite` uses the
   sitemaps the rules name and leaves refused pages out.
 
+## Health checks
+
+`@absolutejs/search/health` gives `@absolutejs/health` eight described checks. All are for the team.
+
+```ts
+import { createHealthChecker } from "@absolutejs/health";
+import { createSearchHealthChecks } from "@absolutejs/search/health";
+
+const checker = createHealthChecker({ checks: createSearchHealthChecks() });
+```
+
+Nothing to wire: Brave searches, `withSearchCache`, `readWebpage` (and so `readWebsite`), the Playwright renderer, the reader service client and `createRobotsPolicy` record what happens. A website that is down or blocks readers is that site's problem, so these checks fail only when this app's own path does. Queries, URLs and hostnames are never kept.
+
+| Check                   | Fails or warns when                                                                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_provider`       | Searches fail. A missing or refused key, or a used-up quota, fails at once; 3 in a row, or half of 5 or more, fails.                                                              |
+| `search_quota`          | Warns when less than `quotaShare` (10%) of the plan's quota is left.                                                                                                              |
+| `search_page_reads`     | Reads fail because of this app's DNS resolver, browser or reader service (3 in a row fails), or `sitesToJudge` (5) or more different sites, most of those read, can't be reached. |
+| `search_renderer`       | The Playwright browser can't start (a missing browser fails at once) or closes under renders.                                                                                     |
+| `search_reader_service` | The isolated reader service is busy, fails, or can't be reached.                                                                                                                  |
+| `search_robots`         | Warns when half of 5 or more robots.txt fetches fail, since those sites' pages are refused.                                                                                       |
+| `search_cache`          | Warns when the cache's store fails. Searches still work, each one paid.                                                                                                           |
+| `search_hooks`          | Warns when `observe` throws.                                                                                                                                                      |
+
+Options: `windowMs` (15 min), `failAfter` (3), `warnShare`, `quotaShare`, `sitesToJudge`, `graceMs` (2 min), `exclude`, `describe` and `group`. `@absolutejs/health` is an optional peer.
+
 ## Migrating to Search 0.6
 
 Web redirects stay on the same origin by default. Configure exact HTTPS origins in trusted host code. Include every destination, even the original site when a chain returns there. Do not accept this setting from search results, crawled pages or model arguments.
