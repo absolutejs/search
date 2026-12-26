@@ -5,17 +5,23 @@
 		{
 			"changes": [
 				{
-					"kind": "added",
-					"summary": "Drive your own Playwright pages through the same guard, redirects included, with `guardPublicBrowserContext`",
+					"kind": "changed",
+					"summary": "`allowedRedirectOrigins` also takes `\"public\"`, to follow a site to any public address; a custom renderer or reader must handle it",
 					"symbols": [
-						"guardPublicBrowserContext"
+						"WebFetchOptions",
+						"WebRenderer",
+						"ReadWebpageOptions",
+						"createWebsiteReaderClient",
+						"createRobotsPolicy",
+						"MapWebsiteOptions",
+						"WebRedirectOrigins"
 					]
 				},
 				{
 					"kind": "added",
-					"summary": "Readers can follow a site to any public address: `allowedRedirectOrigins: \"public\"`",
+					"summary": "Drive your own Playwright pages through the same guard, redirects included, with `guardPublicBrowserContext`",
 					"symbols": [
-						"webRedirectGuard"
+						"guardPublicBrowserContext"
 					]
 				}
 			],
