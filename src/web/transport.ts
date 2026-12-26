@@ -262,9 +262,13 @@ export type WebFetchResult = {
   headers: Record<string, string>;
   body: Uint8Array;
 };
+/** Where a read may be sent on to: exact HTTPS origins, or `"public"` for any
+ * public HTTP(S) address, for a reader whose job is the open web. Every hop is
+ * still checked and pinned, so private addresses stay refused either way. */
+export type WebRedirectOrigins = readonly string[] | "public";
 export type WebFetchOptions = {
   signal?: AbortSignal;
-  allowedRedirectOrigins?: readonly string[];
+  allowedRedirectOrigins?: WebRedirectOrigins;
   redirect?: "follow" | "manual";
   maxBytes?: number;
   maxHeaderBytes?: number;
@@ -304,10 +308,11 @@ export const validatePublicWebUrl = (raw: string, redirectHop = 0) => {
 };
 /** Keep origin and method decisions shared with agent fetch. Never trust a
  * Location, custom renderer or injected reader to authorize its own hop. */
-export function webRedirectGuard(origins: readonly string[] = []) {
+export function webRedirectGuard(origins: WebRedirectOrigins = []) {
+  const anyPublic = origins === "public";
   let plan: ReturnType<typeof createRedirectPolicy>;
   try {
-    plan = createRedirectPolicy(origins);
+    plan = createRedirectPolicy(anyPublic ? [] : origins);
   } catch {
     throw blockedUrl("redirect_policy", "url");
   }
@@ -322,16 +327,18 @@ export function webRedirectGuard(origins: readonly string[] = []) {
     if (!URL.canParse(target, source))
       throw blockedUrl("redirect_policy", "url", hop);
     const next = validatePublicWebUrl(new URL(target, source).href, hop);
-    const decision = plan(source, next, method, status);
+    // In public mode both ends are already public: the method rules of a
+    // same-origin redirect still decide, and nothing replays a write.
+    const decision = plan(anyPublic ? next : source, next, method, status);
     if (!decision) throw blockedUrl("redirect_policy", "url", hop);
-    return { ...decision, next };
+    return { ...decision, crossed: source.origin !== next.origin, next };
   };
 }
 
 export function checkWebResult(
   start: string,
   result: { url: string; redirects?: WebRedirect[] },
-  origins?: readonly string[],
+  origins?: WebRedirectOrigins,
 ) {
   const guard = webRedirectGuard(origins);
   let current = start;

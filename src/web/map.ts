@@ -1,14 +1,14 @@
 import { checkWebResult } from "./transport";
 import { readWebpage, type ReadWebpageOptions } from "./index";
 import type { WebRobotsPolicy } from "./robots";
-import { fetchPublicWebResource } from "./transport";
+import { fetchPublicWebResource, type WebRedirectOrigins } from "./transport";
 
 export type MapWebsiteOptions = {
   url: string;
   /** Most page URLs to return. Defaults to 500, at most 5000. */
   maxUrls?: number;
   signal?: AbortSignal;
-  allowedRedirectOrigins?: readonly string[];
+  allowedRedirectOrigins?: WebRedirectOrigins;
   fetchResource?: typeof fetchPublicWebResource;
   /** Used only for the home-page fallback when a site has no sitemap. */
   render?: ReadWebpageOptions["render"];

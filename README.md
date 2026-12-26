@@ -123,6 +123,28 @@ const page = await readWebpage({
 });
 ```
 
+### Reading the open web
+
+A reader whose job is any page a person points it at can't list every site in advance. Pass `allowedRedirectOrigins: "public"` to `readWebpage`, `readWebsite`, `mapWebsite` or `createRobotsPolicy`. Redirects, page files and navigations may then go to any public HTTP or HTTPS address. Private, loopback and metadata addresses are still refused on every hop, and no redirect replays a write. Keep the exact list for agents that hold credentials or act on what they read, and never take this setting from page content or model arguments.
+
+To drive a page yourself, guard the Playwright context the same way:
+
+```ts
+import { guardPublicBrowserContext } from "@absolutejs/search/web/playwright";
+
+const context = await browser.newContext({ serviceWorkers: "block" });
+const guard = await guardPublicBrowserContext(context, {
+  maxBytes: 30_000_000,
+  maxRequests: 200,
+  maxResponseBytes: 8_000_000,
+  signal,
+});
+const page = await context.newPage();
+await guard.goto(page, url, { waitUntil: "domcontentloaded" });
+```
+
+Open pages with `guard.goto`. Do not hand a redirect back to Chromium from a route handler of your own: it follows the redirect itself, without asking the handler again.
+
 The built-in HTTP reader uses Egress 0.4 to check each hop, drops caller headers on origin changes and refuses redirects that replay a write. The Playwright reader checks navigation, redirects and cross-origin resources. List required script and data origins explicitly. The same policy applies to site maps, captions and extracted pages. Configure robots policies and isolated reader clients separately.
 
 For an isolated reader, configure the origins on the trusted client and enforce the policy again on the service. The service must intersect requests with its own allowlist. Client result checks cannot prevent network activity inside another process. Custom transports and renderers must authorize each request before sending, return the actual final URL and report redirect history. A blocked redirect is a policy decision. Do not fall back to an unrestricted reader.

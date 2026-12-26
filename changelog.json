@@ -5,6 +5,26 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Drive your own Playwright pages through the same guard, redirects included, with `guardPublicBrowserContext`",
+					"symbols": [
+						"guardPublicBrowserContext"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Readers can follow a site to any public address: `allowedRedirectOrigins: \"public\"`",
+					"symbols": [
+						"webRedirectGuard"
+					]
+				}
+			],
+			"date": "2026-12-26",
+			"version": "0.8.0"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`withSearchCache` awaited its `store` without catching, so a shared cache store that was down (a Redis or database blip) failed every search, including ones the provider could have answered. A store that throws on `get` is now a cache miss, and one that throws on `set` still returns the result; both are recorded for `search_cache`.",
 					"kind": "fixed",
 					"summary": "A failing cache store no longer fails searches",

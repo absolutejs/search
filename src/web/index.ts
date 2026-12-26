@@ -5,11 +5,11 @@ import {
   hasEmptyAppRoot,
   type WebEvidence,
 } from "./evidence";
-import type { WebRedirect } from "./transport";
+import type { WebRedirect, WebRedirectOrigins } from "./transport";
 import { websiteHtmlText } from "./text";
 import type { WebRobotsPolicy } from "./robots";
 export type { WebEvidence, WebLink, WebImage, WebMedia } from "./evidence";
-export type { WebRedirect } from "./transport";
+export type { WebRedirect, WebRedirectOrigins } from "./transport";
 import {
   checkWebResult,
   webRedirectGuard,
@@ -66,7 +66,7 @@ export type WebReadResult = {
 };
 export type WebRenderer = (
   url: string,
-  options: { signal: AbortSignal; allowedRedirectOrigins?: readonly string[] },
+  options: { signal: AbortSignal; allowedRedirectOrigins?: WebRedirectOrigins },
 ) => Promise<{
   html: string;
   text?: string;
@@ -86,7 +86,7 @@ export type WebDocumentReader = (input: {
 }) => Promise<{ text: string; title?: string | null }>;
 export type ReadWebpageOptions = {
   url: string;
-  allowedRedirectOrigins?: readonly string[];
+  allowedRedirectOrigins?: WebRedirectOrigins;
   readDocument?: WebDocumentReader;
   render?: WebRenderer;
   signal?: AbortSignal;
