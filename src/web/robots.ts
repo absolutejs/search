@@ -1,6 +1,6 @@
 import { recordSearchFailure, recordSearchSuccess } from "../healthLog";
 import { checkWebResult } from "./transport";
-import { fetchPublicWebResource } from "./transport";
+import { fetchPublicWebResource, type WebRedirectOrigins } from "./transport";
 
 /*
  * robots.txt, as RFC 9309 defines it. A reader that declares itself obeys the
@@ -121,7 +121,7 @@ const DISALLOW_ALL: RobotsRules = {
 export const createRobotsPolicy = (options: {
   userAgent: string;
   cacheMs?: number;
-  allowedRedirectOrigins?: readonly string[];
+  allowedRedirectOrigins?: WebRedirectOrigins;
   fetchResource?: typeof fetchPublicWebResource;
   now?: () => number;
 }): WebRobotsPolicy => {

@@ -11,6 +11,7 @@ import {
   WebReadError,
   webReadDiagnostics,
   type WebRedirect,
+  type WebRedirectOrigins,
 } from "./transport";
 import type { ReadWebpageOptions, WebReadResult } from "./index";
 /** Typed boundary for a host-managed isolated website reader. The service URL is
@@ -66,7 +67,7 @@ export const parseWebsiteServiceResult = (
 export const createWebsiteReaderClient =
   (options: {
     endpoint: string;
-    allowedRedirectOrigins?: readonly string[];
+    allowedRedirectOrigins?: WebRedirectOrigins;
     fetch?: typeof fetch;
     timeoutMs?: number;
     fallbackReserveMs?: number;
@@ -75,7 +76,7 @@ export const createWebsiteReaderClient =
     fallback?: (input: {
       url: string;
       maxPages: number;
-      allowedRedirectOrigins?: readonly string[];
+      allowedRedirectOrigins?: WebRedirectOrigins;
       mode: "auto" | "browser";
       signal: AbortSignal;
     }) => Promise<WebsiteServiceResult>;
