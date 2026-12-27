@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/search",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "description": "Provider-neutral web search and safe web reading: search adapters, grounded evidence, page and site readers",
   "license": "BUSL-1.1",
@@ -17,7 +17,8 @@
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
-    "changelog.json"
+    "changelog.json",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -38,6 +39,10 @@
       "types": "./dist/web/index.d.ts",
       "default": "./dist/web/index.js"
     },
+    "./web/html": {
+      "types": "./dist/web/html.d.ts",
+      "default": "./dist/web/html.js"
+    },
     "./web/playwright": {
       "types": "./dist/web/playwright.d.ts",
       "default": "./dist/web/playwright.js"
@@ -49,7 +54,7 @@
     "./manifest.json": "./dist/manifest.json"
   },
   "scripts": {
-    "build": "bun build src/index.ts src/brave.ts src/health.ts src/manifest.ts src/web/index.ts src/web/playwright.ts --outdir dist --root src --target bun --external typebox --external typebox/value --external linkedom --external @absolutejs/egress --external playwright-core --external @absolutejs/health && tsc --emitDeclarationOnly && absolute-manifest emit",
+    "build": "bun build src/index.ts src/brave.ts src/health.ts src/manifest.ts src/web/html.ts src/web/index.ts src/web/playwright.ts --outdir dist --root src --target bun --splitting --external typebox --external typebox/value --external @absolutejs/egress --external playwright-core --external @absolutejs/health && tsc --emitDeclarationOnly && absolute-manifest emit",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "check:package": "absolute-changelog check",
@@ -59,14 +64,14 @@
     "@absolutejs/changelog": "^0.10.6",
     "@absolutejs/health": "0.7.0",
     "@types/bun": "^1.3.11",
+    "linkedom": "0.18.13",
     "playwright-core": "1.60.0",
     "typescript": "5.9.3"
   },
   "dependencies": {
     "@absolutejs/egress": "^0.4.0",
     "@absolutejs/manifest": "^0.10.0",
-    "typebox": "^1.4.8",
-    "linkedom": "0.18.13"
+    "typebox": "^1.4.8"
   },
   "absolutejs": {
     "manifestContract": 2
@@ -82,5 +87,9 @@
     "playwright-core": {
       "optional": true
     }
+  },
+  "overrides": {
+    "domutils": "4.1.2",
+    "htmlparser2": "12.0.0"
   }
 }

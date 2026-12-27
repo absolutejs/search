@@ -1,4 +1,4 @@
-import { parseHTML } from "linkedom";
+import { parseHTML } from "./html";
 
 /** Website research needs the whole page, not the highest-scoring article fragment. */
 export const websiteHtmlText = (html: string): string => {
