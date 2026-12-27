@@ -1,4 +1,4 @@
-import { parseHTML } from "linkedom";
+import { parseHTML } from "./html";
 import { validatePublicWebUrl } from "./transport";
 export type WebLink = { url: string; label: string };
 export type WebImage = { url: string | null; label: string; context: string };

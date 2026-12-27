@@ -5,6 +5,26 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Installing search no longer brings in domutils 3 and htmlparser2 10, which have high advisories: the HTML reader is built in with patched parts",
+					"symbols": [
+						"readWebpage"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "The HTML reader as @absolutejs/search/web/html, for packages that read pages themselves",
+					"symbols": [
+						"parseHTML"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.9.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "`allowedRedirectOrigins` also takes `\"public\"`, to follow a site to any public address; a custom renderer or reader must handle it",
 					"symbols": [
