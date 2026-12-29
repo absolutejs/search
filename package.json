@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/search",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "type": "module",
   "description": "Provider-neutral web search and safe web reading: search adapters, grounded evidence, page and site readers",
   "license": "BUSL-1.1",
@@ -18,7 +18,8 @@
     "LICENSE",
     "CHANGELOG.md",
     "changelog.json",
-    "THIRD_PARTY_NOTICES.md"
+    "THIRD_PARTY_NOTICES.md",
+    "diagnostics.mjs"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -51,7 +52,8 @@
       "types": "./dist/manifest.d.ts",
       "default": "./dist/manifest.js"
     },
-    "./manifest.json": "./dist/manifest.json"
+    "./manifest.json": "./dist/manifest.json",
+    "./diagnostics": "./diagnostics.mjs"
   },
   "scripts": {
     "build": "bun build src/index.ts src/brave.ts src/health.ts src/manifest.ts src/web/html.ts src/web/index.ts src/web/playwright.ts --outdir dist --root src --target bun --splitting --external typebox --external typebox/value --external @absolutejs/egress --external playwright-core --external @absolutejs/health && tsc --emitDeclarationOnly && absolute-manifest emit",
@@ -74,7 +76,9 @@
     "typebox": "^1.4.8"
   },
   "absolutejs": {
-    "manifestContract": 2
+    "manifestContract": 2,
+    "doctorContract": 1,
+    "doctorHostChecks": true
   },
   "peerDependencies": {
     "@absolutejs/health": ">=0.6.0 <0.8.0",
