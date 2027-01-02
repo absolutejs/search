@@ -158,6 +158,25 @@ test("the renderer reads a page that redirects and loads its files elsewhere", a
   }
 }, 25_000);
 
+test("a page with a 3D scene is read without drawing it", async () => {
+  const site = web({
+    [START]: {
+      body: page(
+        '<p id="scene"></p><script>document.querySelector("#scene").textContent=document.createElement("canvas").getContext("webgl")?"Drew in 3D":"Went without 3D"</script>',
+      ),
+    },
+  });
+  const renderer = createPlaywrightWebRenderer({ fetchResource: site.fetchResource });
+  try {
+    const result = await renderer.render(START, {
+      signal: AbortSignal.timeout(15_000),
+    });
+    expect(result.text).toContain("Went without 3D");
+  } finally {
+    await renderer.close();
+  }
+}, 25_000);
+
 test("a page sent to a private address never reaches it", async () => {
   hits = [];
   for (const target of PRIVATE) {
