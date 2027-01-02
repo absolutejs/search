@@ -47,6 +47,9 @@ const facts = await extractWebpage({
 });
 ```
 
+- `readWebpage({ url, markdown: true })` also gives the page's own content as
+  Markdown: headings, lists, links, tables and code, without its menus, banners
+  and footers. `webpageMarkdown(html, url)` does the same for HTML you have.
 - `readWebpage` reads HTML and plain text itself. For PDFs and other
   documents, pass `readDocument`; `@absolutejs/rag` passes its document
   loader, so its readers handle them out of the box. Requests for a `.pdf`

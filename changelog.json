@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Read a page's own content as Markdown, without its menus, banners and footers, with `markdown: true` or `webpageMarkdown`"
+				}
+			],
+			"date": "2027-01-02",
+			"version": "0.10.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Ship offline search diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}
 			],
