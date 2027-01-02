@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "The browser reads pages with 3D backgrounds without drawing them, which could take it many seconds each",
+					"symbols": [
+						"createPlaywrightWebRenderer"
+					]
+				}
+			],
+			"date": "2027-01-02",
+			"version": "0.10.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Read a page's own content as Markdown, without its menus, banners and footers, with `markdown: true` or `webpageMarkdown`",
 					"symbols": [

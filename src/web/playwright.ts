@@ -45,7 +45,9 @@ export const createPlaywrightWebRenderer = (
       chromiumSandbox: options.chromiumSandbox ?? false,
       headless: true,
       executablePath: options.executablePath,
-      args: ["--disable-dev-shm-usage"],
+      // Only words are read. Without a graphics card a 3D background takes the
+      // whole processor, and a page with one took five times as long.
+      args: ["--disable-3d-apis", "--disable-dev-shm-usage"],
     });
     try {
       browser = await launching;
