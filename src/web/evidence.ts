@@ -15,7 +15,8 @@ export type WebEvidence = {
 };
 const compact = (value: string | null | undefined) =>
   (value ?? "").replace(/\s+/gu, " ").trim().slice(0, 600);
-const publicHref = (value: string | null, base: string) => {
+/** A link made whole, or nothing when it leads off the public web. */
+export const publicHref = (value: string | null, base: string) => {
   if (!value) return null;
   try {
     return validatePublicWebUrl(new URL(value, base).href).href;

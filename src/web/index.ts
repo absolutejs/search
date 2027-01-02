@@ -7,6 +7,7 @@ import {
 } from "./evidence";
 import type { WebRedirect, WebRedirectOrigins } from "./transport";
 import { websiteHtmlText } from "./text";
+import { webpageMarkdown } from "./markdown";
 import type { WebRobotsPolicy } from "./robots";
 export type { WebEvidence, WebLink, WebImage, WebMedia } from "./evidence";
 export type { WebRedirect, WebRedirectOrigins } from "./transport";
@@ -54,6 +55,10 @@ export type WebReadResult = {
   /** Complete extracted source, independent of the model-facing preview budget. */
   fullText?: string;
   originalChars?: number;
+  /** With `markdown: true`: the page's own content as Markdown, without menus,
+   *  banners and footers. Never cut short. A document, or a page with nothing
+   *  left after that, gives its text. */
+  markdown?: string;
   method: "http" | "browser";
   truncated: boolean;
   attempts: WebReadAttempt[];
@@ -92,6 +97,8 @@ export type ReadWebpageOptions = {
   signal?: AbortSignal;
   maxChars?: number;
   mode?: "auto" | "browser";
+  /** Also give the page's own content as Markdown. */
+  markdown?: boolean;
   fetchResource?: typeof fetchPublicWebResource;
   /** Obey the site's robots.txt and declare this reader's user agent. A page
    *  the rules refuse is not fetched or rendered: the read fails with
@@ -192,6 +199,10 @@ const readOnce = async (
     title: string | null = null,
     method: "http" | "browser" = "http";
   let failure: WebReadFailureDetails | undefined;
+  /** The HTML `text` came from, when it came from HTML. */
+  let source: string | null = null;
+  const markdown = () =>
+    (source === null ? "" : webpageMarkdown(source, finalUrl)) || text;
   const result = (
     status: WebReadResult["status"],
     error?: WebReadResult["error"],
@@ -203,6 +214,7 @@ const readOnce = async (
     text: text.slice(0, maxChars),
     fullText: text,
     originalChars: text.length,
+    ...(options.markdown && status !== "error" ? { markdown: markdown() } : {}),
     method,
     truncated: text.length > maxChars,
     attempts,
@@ -297,6 +309,7 @@ const readOnce = async (
         if (html) {
           evidence = extractWebEvidence(raw, finalUrl);
           text = cleanHtml(raw);
+          source = raw;
           title = titleOf(raw);
           needsBrowser ||= isShell(raw, text) || isChallenge(text);
         } else {
@@ -366,13 +379,14 @@ const readOnce = async (
           return result("error", ROBOTS_REFUSAL);
         }
         redirects.push(...(rendered.redirects ?? []));
-        const previous = { text, title, evidence };
+        const previous = { text, title, evidence, source };
         evidence = extractWebEvidence(rendered.html, finalUrl);
         if (rendered.settled === false)
           limitations.push(
             "Browser content did not reach the readability threshold before the wait limit.",
           );
         text = rendered.text?.trim() ?? cleanHtml(rendered.html);
+        source = rendered.html;
         title = titleOf(rendered.html) ?? title;
         attempts.push({
           method: "browser",
@@ -390,6 +404,7 @@ const readOnce = async (
             text = previous.text;
             title = previous.title;
             evidence = previous.evidence;
+            source = previous.source;
             return result("partial", error);
           }
           return result("error", error);
@@ -458,6 +473,7 @@ const readOnce = async (
   }
 };
 
+export { webpageMarkdown } from "./markdown";
 export { readWebsite } from "./website";
 
 export {
