@@ -6,7 +6,14 @@
 			"changes": [
 				{
 					"kind": "added",
-					"summary": "Read a page's own content as Markdown, without its menus, banners and footers, with `markdown: true` or `webpageMarkdown`"
+					"summary": "Read a page's own content as Markdown, without its menus, banners and footers, with `markdown: true` or `webpageMarkdown`",
+					"symbols": [
+						"webpageMarkdown",
+						"readWebpage",
+						"ReadWebpageOptions",
+						"WebReadResult",
+						"readWebsite"
+					]
 				}
 			],
 			"date": "2027-01-02",
